@@ -1767,17 +1767,19 @@ export function TimetableGrid({
           </div>
 
           {/* Mobile-only Today button directly below Week/Day switcher (matching 132px width) */}
-          <div className="sm:hidden flex items-center shrink-0 w-[132px]">
-            <button
-              type="button"
-              onClick={() => scrollToToday(true)}
-              title="Jump to Today"
-              aria-label="Jump to Today"
-              className="w-full inline-flex items-center justify-center py-1 text-xs font-semibold rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-100/90 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-slate-200/70 dark:hover:bg-slate-800 shadow-2xs transition-colors cursor-pointer active:scale-95 min-h-[28px]"
-            >
-              Today
-            </button>
-          </div>
+          {effectiveViewMode === 'matrix' && (
+            <div className="sm:hidden flex items-center shrink-0 w-[132px]">
+              <button
+                type="button"
+                onClick={() => scrollToToday(true)}
+                title="Jump to Today"
+                aria-label="Jump to Today"
+                className="w-full inline-flex items-center justify-center py-1 text-xs font-semibold rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-100/90 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-slate-200/70 dark:hover:bg-slate-800 shadow-2xs transition-colors cursor-pointer active:scale-95 min-h-[28px]"
+              >
+                Today
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Desktop-only: View switcher on the right */}
