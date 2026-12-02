@@ -35,6 +35,7 @@ import {
   getOfflineScheduleFromBundle,
   CompactRoutineBundle,
 } from '@/lib/offline-bundle';
+import { fetchRoutineVersionClient } from '@/lib/routine-version-client';
 import { Search, Sparkles, CalendarDays, WifiOff, RefreshCw } from 'lucide-react';
 
 const SYNCED_VERSION_KEY = 'diu_synced_routine_version';
@@ -507,13 +508,9 @@ export default function Home() {
 
     ensureCompactBundleSynced();
 
-    fetch(`/api/routine_version?t=${Date.now()}`, { cache: 'no-store' })
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
+    fetchRoutineVersionClient()
       .then((data) => {
-        if (isCancelled || !data.success || !data.version) return;
+        if (isCancelled || !data || !data.success || !data.version) return;
 
         const serverVersion = String(data.version).trim();
         const storedVersion =
@@ -535,9 +532,6 @@ export default function Home() {
         purgeOldVersionCaches(serverVersion);
         setRoutineVersion(serverVersion);
         setReloadTrigger((prev) => prev + 1);
-      })
-      .catch((err) => {
-        console.warn('Routine version query fallback:', err);
       });
 
     return () => {
@@ -576,7 +570,7 @@ export default function Home() {
     let isCancelled = false;
     const secId = activeTarget && activeTarget.type === 'section' ? activeTarget.section.id : 'ALL';
 
-    fetch(`/api/events?section=${secId}&t=${Date.now()}`)
+    fetch(`/api/events?section=${encodeURIComponent(secId)}`)
       .then((res) => res.json())
       .then((evData) => {
         if (!isCancelled && evData.success && Array.isArray(evData.events)) {

@@ -10,7 +10,7 @@ function formatShortVersion(v?: string): string {
 
 export async function GET() {
   try {
-    const meta = await getUpstreamVersionMeta(true);
+    const meta = await getUpstreamVersionMeta(false);
     const cleanVersion = formatShortVersion(meta.version || officialRoutine.version || '4.1');
 
     return NextResponse.json(
@@ -24,8 +24,7 @@ export async function GET() {
       },
       {
         headers: {
-          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0',
-          'Surrogate-Control': 'no-store',
+          'Cache-Control': 'public, max-age=180, s-maxage=300, stale-while-revalidate=600',
         },
       }
     );
@@ -40,7 +39,7 @@ export async function GET() {
       },
       {
         headers: {
-          'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+          'Cache-Control': 'public, max-age=30, s-maxage=60',
         },
       }
     );

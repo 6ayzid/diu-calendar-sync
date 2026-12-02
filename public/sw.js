@@ -39,9 +39,24 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // 1. Static Next.js chunks, fonts, and icons: Cache-First with background update
+  // 1a. Immutable content-hashed Next.js static chunks: Pure Cache-First (no redundant network revalidation)
+  if (url.pathname.startsWith('/_next/static/')) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        const res = await fetch(request);
+        if (res && res.status === 200) {
+          cache.put(request, res.clone());
+        }
+        return res;
+      })
+    );
+    return;
+  }
+
+  // 1b. Icons, fonts, and manifest: Cache-First with background update
   if (
-    url.pathname.startsWith('/_next/static/') ||
     url.pathname.endsWith('.svg') ||
     url.pathname.endsWith('.woff2') ||
     url.pathname === '/manifest.json'

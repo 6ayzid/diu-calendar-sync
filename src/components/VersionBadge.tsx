@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { RefreshCw, Check } from 'lucide-react';
+import { fetchRoutineVersionClient } from '@/lib/routine-version-client';
 
 interface VersionBadgeProps {
   routineVersion: string;
@@ -43,19 +44,14 @@ export function VersionBadge({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isExpanded]);
 
-  // Read stored updatedAt from routine_version endpoint once on mount
+  // Read stored updatedAt from deduplicated routine_version fetcher once on mount
   useEffect(() => {
     let active = true;
-    fetch('/api/routine_version')
-      .then((res) => res.json())
-      .then((data) => {
-        if (active && data.success && data.updatedAt) {
-          setLastUpdatedAt(data.updatedAt);
-        }
-      })
-      .catch(() => {
-        // Ignore fallback
-      });
+    fetchRoutineVersionClient().then((data) => {
+      if (active && data?.success && data.updatedAt) {
+        setLastUpdatedAt(data.updatedAt);
+      }
+    });
     return () => {
       active = false;
     };

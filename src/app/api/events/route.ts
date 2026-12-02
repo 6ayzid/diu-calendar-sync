@@ -7,22 +7,32 @@ export async function GET(request: NextRequest) {
   const section = searchParams.get('section');
 
   try {
+    const cacheHeaders = {
+      'Cache-Control': 'public, max-age=120, s-maxage=300, stale-while-revalidate=600',
+    };
+
     if (section) {
       const events = await getEventOverridesForSection(section);
-      return NextResponse.json({
-        success: true,
-        section,
-        count: events.length,
-        events,
-      });
+      return NextResponse.json(
+        {
+          success: true,
+          section,
+          count: events.length,
+          events,
+        },
+        { headers: cacheHeaders }
+      );
     }
 
     const allEvents = await getAllEventOverrides();
-    return NextResponse.json({
-      success: true,
-      count: allEvents.length,
-      events: allEvents,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        count: allEvents.length,
+        events: allEvents,
+      },
+      { headers: cacheHeaders }
+    );
   } catch (err: unknown) {
     return NextResponse.json(
       { success: false, error: err instanceof Error ? err.message : 'Failed to fetch events' },
