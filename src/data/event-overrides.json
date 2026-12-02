@@ -397,12 +397,13 @@
     "startTime": "10:00",
     "endTime": "11:30",
     "courseCode": "CSE328",
-    "type": "quiz",
-    "title": "Quiz 2",
-    "description": "Introduction to Data Science (CSE328) Quiz 2. Room KT-217. Notice by CR.",
+    "type": "regular",
+    "title": "Introduction to Data Science",
+    "description": "Introduction to Data Science (CSE328) regular class in Room KT-217 (Quiz 2 cancelled).",
     "room": "KT-217",
     "status": "CONFIRMED",
-    "createdAt": "2026-11-25T20:41:00Z"
+    "createdAt": "2026-11-25T20:41:00Z",
+    "updatedAt": "2026-12-02T23:04:00Z"
   },
   {
     "id": "override-66_O-CSE326-20261203",
