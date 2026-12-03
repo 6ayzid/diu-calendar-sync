@@ -421,6 +421,21 @@
     "createdAt": "2026-11-25T20:41:00Z"
   },
   {
+    "id": "override-66_O-CSE316-cancel-20261205",
+    "sectionId": "66_O",
+    "date": "2026-12-05",
+    "dayOfWeek": "SATURDAY",
+    "startTime": "11:30",
+    "endTime": "13:00",
+    "courseCode": "CSE316",
+    "type": "cancelled",
+    "title": "Class Cancelled",
+    "description": "Artificial Intelligence (CSE316) class cancelled on Saturday (05/12/2026). Online makeup class scheduled on Monday (07/12/2026) at 7:00 PM – 8:30 PM. Room KT-517(A).",
+    "room": "KT-517(A)",
+    "status": "CONFIRMED",
+    "createdAt": "2026-12-03T09:31:00Z"
+  },
+  {
     "id": "override-66_O1-CSE324-20261207",
     "sectionId": "66_O",
     "date": "2026-12-07",
@@ -436,6 +451,21 @@
     "createdAt": "2026-11-25T20:41:00Z"
   },
   {
+    "id": "override-66_O-CSE316-online-20261207",
+    "sectionId": "66_O",
+    "date": "2026-12-07",
+    "dayOfWeek": "MONDAY",
+    "startTime": "19:00",
+    "endTime": "20:30",
+    "courseCode": "CSE316",
+    "type": "online",
+    "title": "Online Class: Artificial Intelligence",
+    "description": "Artificial Intelligence (CSE316) Online Class at 7:00 PM – 8:30 PM (replacement for Saturday 05/12/2026). Room: Online.",
+    "room": "Online",
+    "status": "CONFIRMED",
+    "createdAt": "2026-12-03T09:31:00Z"
+  },
+  {
     "id": "override-66_O2-CSE324-20261208",
     "sectionId": "66_O",
     "date": "2026-12-08",
@@ -449,6 +479,36 @@
     "room": "G1-004",
     "status": "CONFIRMED",
     "createdAt": "2026-11-25T20:41:00Z"
+  },
+  {
+    "id": "override-66_O-CSE316-20261210",
+    "sectionId": "66_O",
+    "date": "2026-12-10",
+    "dayOfWeek": "THURSDAY",
+    "startTime": "14:30",
+    "endTime": "16:00",
+    "courseCode": "CSE316",
+    "type": "quiz",
+    "title": "Quiz 3",
+    "description": "Artificial Intelligence (CSE316) Quiz 3. Syllabus: Total 3 topics until December 10. Room KT-223.",
+    "room": "KT-223",
+    "status": "CONFIRMED",
+    "createdAt": "2026-12-03T09:31:00Z"
+  },
+  {
+    "id": "override-66_O-CSE316-presentation-20261210",
+    "sectionId": "66_O",
+    "date": "2026-12-10",
+    "dayOfWeek": "THURSDAY",
+    "startTime": "20:00",
+    "endTime": "21:30",
+    "courseCode": "CSE316",
+    "type": "presentation",
+    "title": "Online Presentation",
+    "description": "Artificial Intelligence (CSE316) Online Presentation (after Maghrib) at 8:00 PM – 9:30 PM. Room: Online.",
+    "room": "Online",
+    "status": "CONFIRMED",
+    "createdAt": "2026-12-03T09:31:00Z"
   },
   {
     "id": "override-66_O-CSE328-20261212",
