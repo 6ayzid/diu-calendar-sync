@@ -2062,18 +2062,9 @@ export function TimetableGrid({
                       );
                     })}
 
-                    {/* Off-Grid Event Card in Matrix Column (e.g. Evening / Online classes starting >= 18:00 or untimed) */}
+                    {/* Off-Grid Event Cards in Matrix Column (e.g. Evening / Online classes starting >= 18:00 or untimed) */}
                     {dayOffGridOverrides.length > 0 && (
                       <>
-                        <div
-                          className="absolute inset-x-1.5 z-20 pointer-events-none flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300 px-1 select-none"
-                          style={{
-                            bottom: `${8 + dayOffGridOverrides.length * 58 + 2}px`,
-                          }}
-                        >
-                          <span className="h-1.5 w-1.5 rounded-full bg-sky-500 animate-pulse" />
-                          <span>Evening / Online</span>
-                        </div>
                         {dayOffGridOverrides.map((ev, evIdx) => {
                           const cardKey = `offgrid-${d.globalDayIndex}-${ev.id}`;
                           const isCardExpanded = expandedCard?.cardKey === cardKey;
@@ -2082,6 +2073,22 @@ export function TimetableGrid({
                           const resolvedTeacher = matchedClass?.teacherCode || '';
                           const resolvedCourseTitle = matchedClass?.courseTitle || (ev.title ? `${ev.courseCode} - ${ev.title}` : ev.courseCode);
                           const shortTitle = getCourseShortTitle(evClean, resolvedCourseTitle, false);
+
+                          const isOnline = ev.type === 'online';
+                          const isQuizOrCt = ev.type === 'quiz' || ev.type === 'ct';
+                          const badgeLabel = ev.type === 'ct' ? 'CT' : isOnline ? 'ONLINE' : (ev.type?.toUpperCase() || 'EVENT');
+
+                          const offGridTheme = isQuizOrCt || isOnline
+                            ? 'border border-sky-400/80 bg-sky-50 dark:border-sky-600/70 dark:bg-sky-950/90 text-sky-950 dark:text-sky-100 hover:border-sky-500 dark:hover:border-sky-500'
+                            : 'border border-amber-400/80 bg-amber-50 dark:border-amber-600/70 dark:bg-amber-950/90 text-amber-950 dark:text-amber-100 hover:border-amber-500 dark:hover:border-amber-500';
+
+                          const offGridBadgeClass = isQuizOrCt || isOnline
+                            ? 'bg-sky-400 text-sky-950'
+                            : 'bg-amber-400 text-amber-950';
+
+                          const offGridFooterBorder = isQuizOrCt || isOnline
+                            ? 'border-sky-200/70 dark:border-sky-800/70 text-sky-800 dark:text-sky-300'
+                            : 'border-amber-200/70 dark:border-amber-800/70 text-amber-800 dark:text-amber-300';
 
                           const classItem: RoutineClass = {
                             id: ev.id,
@@ -2099,8 +2106,8 @@ export function TimetableGrid({
                           };
                           const dayLabel = `${d.dayLabel || d.dayShort}, ${d.monthShort} ${d.dayNumber}`;
 
-                          const offGridCardHeight = 54;
-                          const bottomOffset = 8 + (dayOffGridOverrides.length - 1 - evIdx) * (offGridCardHeight + 4);
+                          const offGridCardHeight = 56;
+                          const bottomOffset = 4 + (dayOffGridOverrides.length - 1 - evIdx) * (offGridCardHeight + 4);
                           const unexpandedTop = 600 - bottomOffset - offGridCardHeight;
 
                           return (
@@ -2127,8 +2134,8 @@ export function TimetableGrid({
                               }}
                               className={`absolute transition-all duration-300 ease-out select-none ${
                                 isCardExpanded
-                                  ? 'z-[60] rounded-xl shadow-xl p-2.5 sm:p-3 ring-1 ring-sky-500/40 bg-white/98 dark:bg-slate-900/98 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 overflow-y-auto cursor-default'
-                                  : 'rounded-xl border border-sky-400/80 bg-sky-50/95 dark:border-sky-800/80 dark:bg-sky-950/90 backdrop-blur-xs p-1.5 shadow-xs flex flex-col justify-between cursor-pointer group z-20 hover:z-25 hover:shadow-md hover:scale-[1.01] overflow-hidden'
+                                  ? `z-[60] rounded-xl shadow-xl p-2.5 sm:p-3 ring-1 ${isQuizOrCt || isOnline ? 'ring-sky-500/40' : 'ring-amber-500/40'} bg-white/98 dark:bg-slate-900/98 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 overflow-y-auto cursor-default`
+                                  : `rounded-xl p-1.5 sm:p-2 shadow-2xs flex flex-col justify-between cursor-pointer group z-20 hover:z-25 hover:shadow-sm overflow-hidden ${offGridTheme}`
                               }`}
                               style={
                                 isCardExpanded && expandedCard?.style
@@ -2141,8 +2148,8 @@ export function TimetableGrid({
                                     }
                                   : {
                                       top: `${unexpandedTop}px`,
-                                      left: '6px',
-                                      width: 'calc(100% - 12px)',
+                                      left: '2px',
+                                      width: 'calc(100% - 4px)',
                                       height: `${offGridCardHeight}px`,
                                     }
                               }
@@ -2156,33 +2163,38 @@ export function TimetableGrid({
                               ) : (
                                 <>
                                   <div className="space-y-0.5 min-w-0 relative z-10">
-                                    <div className="flex items-center gap-1 flex-wrap">
-                                      <span className="text-[8.5px] font-mono font-bold uppercase px-1 py-0.2 rounded bg-sky-400 text-sky-950 shrink-0 leading-none shadow-2xs">
-                                        {ev.type === 'ct' ? 'CT' : ev.type === 'online' ? 'ONLINE' : (ev.type?.toUpperCase() || 'EVENT')}
+                                    <div className="flex items-center justify-between gap-1 min-w-0">
+                                      <span className={`text-[8.5px] font-mono font-bold uppercase px-1 py-0.2 rounded shrink-0 leading-none ${offGridBadgeClass}`}>
+                                        {badgeLabel}
                                       </span>
+                                      {resolvedTeacher && (
+                                        <span className="hidden sm:inline-block text-[9px] font-mono font-medium opacity-70 shrink-0 leading-none">
+                                          {resolvedTeacher}
+                                        </span>
+                                      )}
                                     </div>
-                                    <div className="font-ui font-semibold text-[11px] sm:text-xs tracking-tight leading-[1.25] break-normal overflow-hidden line-clamp-2 text-sky-950 dark:text-sky-100">
+                                    <div className="font-ui font-semibold text-[11px] sm:text-xs tracking-tight leading-[1.2] truncate">
                                       {shortTitle}
                                     </div>
                                   </div>
-                                  <div className="mt-auto pt-0.5 border-t border-sky-200/60 dark:border-sky-800/60 flex items-center justify-between gap-1 leading-none text-sky-800 dark:text-sky-300 min-w-0 relative z-10">
+                                  <div className={`mt-auto pt-0.5 border-t flex items-center justify-between gap-1 leading-none min-w-0 relative z-10 ${offGridFooterBorder}`}>
                                     {(() => {
                                       const { prefix: roomPrefix, number: roomNumber } = parseRoomParts(ev.room);
                                       return (
-                                        <div className="flex flex-wrap items-baseline gap-x-1 font-ui leading-none min-w-0">
+                                        <div className="flex items-baseline gap-x-1 font-mono leading-none min-w-0 truncate">
                                           {roomPrefix && zoomDays <= 11 && (
-                                            <span className="text-[9px] sm:text-[9.5px] font-normal opacity-70 tracking-tight shrink-0 select-none">
+                                            <span className="text-[9px] opacity-70 tracking-tight shrink-0 select-none">
                                               {roomPrefix}
                                             </span>
                                           )}
-                                          <span className="text-[10px] sm:text-[10.5px] font-normal tracking-tight truncate max-w-full" title={ev.room}>
+                                          <span className="text-[10px] tracking-tight truncate" title={ev.room}>
                                             {roomNumber}
                                           </span>
                                         </div>
                                       );
                                     })()}
                                     {ev.startTime && (
-                                      <span className="font-ui font-normal shrink-0 text-[10px] opacity-80">
+                                      <span className="font-mono font-medium shrink-0 text-[9.5px] sm:text-[10px] opacity-90 tabular-nums">
                                         {formatTime12(ev.startTime)}
                                       </span>
                                     )}
