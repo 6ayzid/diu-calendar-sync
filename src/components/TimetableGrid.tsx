@@ -1175,14 +1175,14 @@ export function TimetableGrid({
     > = {};
 
     for (const d of continuousDays) {
-      if (d.isFriday || getDepartmentHoliday(d.isoDate) || isAfterSemesterClassEnd(d.isoDate)) {
+      if (getDepartmentHoliday(d.isoDate) || isAfterSemesterClassEnd(d.isoDate)) {
         map[d.globalDayIndex] = { positionedEvents: [], offGridOverrides: [] };
         continue;
       }
 
       const isExamPeriod = isMidtermExamPeriod(d.isoDate);
-      const highDay = isExamPeriod ? [] : highClasses.filter((c) => c.dayOfWeek === d.dayKey);
-      const lowDay = isExamPeriod ? [] : lowClasses.filter((c) => c.dayOfWeek === d.dayKey);
+      const highDay = (d.isFriday || isExamPeriod) ? [] : highClasses.filter((c) => c.dayOfWeek === d.dayKey);
+      const lowDay = (d.isFriday || isExamPeriod) ? [] : lowClasses.filter((c) => c.dayOfWeek === d.dayKey);
 
       // Filter active overrides for this specific date
       const activeDayOverrides = (eventOverrides || []).filter((ev) => {
@@ -2997,7 +2997,7 @@ export function TimetableGrid({
                         <span>{holiday.name}</span>
                       </span>
                     </div>
-                  ) : d.isFriday ? (
+                  ) : d.isFriday && dayClassList.length === 0 ? (
                     <div className="py-1 flex items-center">
                       <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-slate-100/70 px-2.5 py-0.5 text-[11px] font-mono font-medium text-slate-500 dark:border-slate-800/80 dark:bg-slate-900/60 dark:text-slate-400">
                         <span className="h-1.5 w-1.5 rounded-full bg-slate-400 dark:bg-slate-500 shrink-0" />

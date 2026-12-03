@@ -17,7 +17,7 @@ export interface ClassEventOverride {
   id: string;
   sectionId: string;       // e.g. "66_O"
   date: string;            // "2026-10-08" (YYYY-MM-DD)
-  dayOfWeek?: DayOfWeek;   // e.g. "THURSDAY"
+  dayOfWeek?: DayOfWeek | 'FRIDAY'; // e.g. "THURSDAY" or "FRIDAY"
   startTime?: string;      // e.g. "13:00" (HH:mm)
   endTime?: string;        // e.g. "14:30" (HH:mm)
   courseCode: string;      // e.g. "CSE326"
