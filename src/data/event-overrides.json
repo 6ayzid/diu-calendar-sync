@@ -421,21 +421,6 @@
     "createdAt": "2026-11-25T20:41:00Z"
   },
   {
-    "id": "override-66_O-CSE328-online-20261204",
-    "sectionId": "66_O",
-    "date": "2026-12-04",
-    "dayOfWeek": "FRIDAY",
-    "startTime": "19:00",
-    "endTime": "20:30",
-    "courseCode": "CSE328",
-    "type": "online",
-    "title": "Online Class: Data Science",
-    "description": "Introduction to Data Science (CSE328) Online Class on Friday (04/12/2026) at 7:00 PM – 8:30 PM. Mandatory attendance. Notice from Yamina Islam (YI).",
-    "room": "Online",
-    "status": "CONFIRMED",
-    "createdAt": "2026-12-03T09:39:00Z"
-  },
-  {
     "id": "override-66_O-CSE328-rescheduled-20261205",
     "sectionId": "66_O",
     "date": "2026-12-05",
@@ -509,6 +494,21 @@
     "room": "G1-004",
     "status": "CONFIRMED",
     "createdAt": "2026-11-25T20:41:00Z"
+  },
+  {
+    "id": "override-66_O-CSE328-online-20261208",
+    "sectionId": "66_O",
+    "date": "2026-12-08",
+    "dayOfWeek": "TUESDAY",
+    "startTime": "19:00",
+    "endTime": "20:30",
+    "courseCode": "CSE328",
+    "type": "online",
+    "title": "Online Class: Data Science",
+    "description": "Introduction to Data Science (CSE328) Online Class on Tuesday (08/12/2026) at 7:00 PM – 8:30 PM (moved from Friday 04/12/2026). Mandatory attendance. Notice from Yamina Islam (YI).",
+    "room": "Online",
+    "status": "CONFIRMED",
+    "createdAt": "2026-12-04T10:57:00Z"
   },
   {
     "id": "override-66_O-CSE316-20261210",
