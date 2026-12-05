@@ -466,6 +466,21 @@
     "createdAt": "2026-11-25T20:41:00Z"
   },
   {
+    "id": "override-66_O-CSE328-20261207",
+    "sectionId": "66_O",
+    "date": "2026-12-07",
+    "dayOfWeek": "MONDAY",
+    "startTime": "13:00",
+    "endTime": "14:30",
+    "courseCode": "CSE328",
+    "type": "quiz",
+    "title": "Quiz 2 (Tentative ~1 PM)",
+    "description": "Introduction to Data Science - IDS (CSE328) Quiz 2. Syllabus: Slides Week 6, 8, 9. Tentative time: ~1:00 PM (room & exact time TBD).",
+    "room": "TBD",
+    "status": "CONFIRMED",
+    "createdAt": "2026-12-05T08:46:00Z"
+  },
+  {
     "id": "override-66_O-CSE316-online-20261207",
     "sectionId": "66_O",
     "date": "2026-12-07",
