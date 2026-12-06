@@ -466,21 +466,6 @@
     "createdAt": "2026-11-25T20:41:00Z"
   },
   {
-    "id": "override-66_O-CSE328-20261207",
-    "sectionId": "66_O",
-    "date": "2026-12-07",
-    "dayOfWeek": "MONDAY",
-    "startTime": "13:00",
-    "endTime": "14:30",
-    "courseCode": "CSE328",
-    "type": "quiz",
-    "title": "Quiz 2 (Tentative ~1 PM)",
-    "description": "Introduction to Data Science - IDS (CSE328) Quiz 2. Syllabus: Slides Week 6, 8, 9. Tentative time: ~1:00 PM (room & exact time TBD).",
-    "room": "TBD",
-    "status": "CONFIRMED",
-    "createdAt": "2026-12-05T08:46:00Z"
-  },
-  {
     "id": "override-66_O-CSE316-online-20261207",
     "sectionId": "66_O",
     "date": "2026-12-07",
@@ -509,6 +494,37 @@
     "room": "G1-004",
     "status": "CONFIRMED",
     "createdAt": "2026-11-25T20:41:00Z"
+  },
+  {
+    "id": "override-66_O-CSE328-20261208",
+    "sectionId": "66_O",
+    "date": "2026-12-08",
+    "dayOfWeek": "TUESDAY",
+    "startTime": "14:30",
+    "endTime": "16:00",
+    "courseCode": "CSE328",
+    "type": "quiz",
+    "title": "Quiz 2",
+    "description": "Introduction to Data Science - IDS (CSE328) Quiz 2. Syllabus: Slides from Weeks 6, 8, and 9. Room KT-318(A).",
+    "room": "KT-318(A)",
+    "status": "CONFIRMED",
+    "createdAt": "2026-12-05T08:46:00Z",
+    "updatedAt": "2026-12-06T13:27:00Z"
+  },
+  {
+    "id": "override-66_O-CSE326-cancel-20261208",
+    "sectionId": "66_O",
+    "date": "2026-12-08",
+    "dayOfWeek": "TUESDAY",
+    "startTime": "14:30",
+    "endTime": "16:00",
+    "courseCode": "CSE326",
+    "type": "cancelled",
+    "title": "Class Cancelled (Replaced by IDS Quiz 2)",
+    "description": "Social and Professional Issues in Computing - SPIC (CSE326) class cancelled on Tuesday (08/12/2026); slot replaced by Introduction to Data Science (CSE328) Quiz 2 in Room KT-318(A).",
+    "room": "KT-318(A)",
+    "status": "CONFIRMED",
+    "createdAt": "2026-12-06T13:42:00Z"
   },
   {
     "id": "override-66_O-CSE328-online-20261208",
