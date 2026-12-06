@@ -129,6 +129,7 @@ export function buildCalendarFeed(
   const formattedVersion = verMatch ? `v${verMatch[1]}` : (routineVersion.startsWith('v') ? routineVersion : `v${routineVersion}`);
   const versionSequence = verMatch ? Math.max(1, Math.round(parseFloat(verMatch[1]) * 10)) : 1;
   const seenUids = new Map<string, string>();
+  const slotSequenceMap = new Map<string, number>();
 
   for (const item of activeClasses) {
     const baseDate = WEEKDAY_DATE_MAP[item.dayOfWeek];
@@ -211,8 +212,17 @@ export function buildCalendarFeed(
       `synced from diucal.vercel.app`,
     ].join('\n');
 
-    // Exclude dates matching department holidays & midterm exam period (RFC 5545 EXDATE)
-    const excludedHolidayDates: Date[] = [];
+    // Exclude dates matching department holidays, midterm exam period, and cancelled class overrides (RFC 5545 EXDATE)
+    const excludedDates: Date[] = [];
+    const excludedDateKeys = new Set<string>();
+    const addExcludedDate = (y: number, m: number, d: number): boolean => {
+      const key = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      if (excludedDateKeys.has(key)) return false;
+      excludedDateKeys.add(key);
+      excludedDates.push(new Date(y, m - 1, d, startH, startM, 0));
+      return true;
+    };
+
     for (const holiday of DEPARTMENT_HOLIDAYS) {
       for (const hDate of holiday.dates) {
         const [hY, hM, hD] = hDate.split('-').map(Number);
@@ -223,7 +233,7 @@ export function buildCalendarFeed(
         }).format(hTestDate).toUpperCase();
 
         if (hWeekday === item.dayOfWeek) {
-          excludedHolidayDates.push(new Date(hY, hM - 1, hD, startH, startM, 0));
+          addExcludedDate(hY, hM, hD);
         }
       }
     }
@@ -238,9 +248,65 @@ export function buildCalendarFeed(
       }).format(mTestDate).toUpperCase();
 
       if (mWeekday === item.dayOfWeek) {
-        excludedHolidayDates.push(new Date(mY, mM - 1, mD, startH, startM, 0));
+        addExcludedDate(mY, mM, mD);
       }
     }
+
+    // Exclude cancelled class override dates so cancelled classes do not appear on Google Calendar
+    let cancelledExclusions = 0;
+    if (overrides && overrides.length > 0) {
+      const normItemSec = (item.sectionId || '').toUpperCase().replace('-', '_');
+      const itemBatch = item.batch || normItemSec.split('_')[0];
+
+      for (const override of overrides) {
+        if (override.status === 'CANCELLED' || override.type !== 'cancelled') continue;
+        if (!override.date) continue;
+
+        const trimmedDate = override.date.trim();
+        if (trimmedDate > '2026-12-15') continue;
+
+        const normOverrideSec = (override.sectionId || '').toUpperCase().replace('-', '_');
+        const sectionMatches =
+          !normOverrideSec ||
+          normOverrideSec === 'ALL' ||
+          normOverrideSec === 'DEPARTMENT' ||
+          !normItemSec ||
+          normOverrideSec === normItemSec ||
+          (itemBatch && (normOverrideSec === `BATCH_${itemBatch}` || normOverrideSec === itemBatch));
+        if (!sectionMatches) continue;
+
+        const overrideSub = extractSubSectionId(override, sectionLetter);
+        if (!faculty && (subSection === '1' || subSection === '2') && overrideSub && overrideSub !== subSection) {
+          continue;
+        }
+        if (overrideSub && itemSub && overrideSub !== itemSub) {
+          continue;
+        }
+
+        const oCleanCourse = (override.courseCode || '').split('(')[0].trim().toUpperCase();
+        if (oCleanCourse !== 'ALL' && oCleanCourse !== cleanCourseCode) continue;
+
+        if (override.startTime && item.startTime !== override.startTime) continue;
+
+        const [oYear, oMonth, oDay] = trimmedDate.split('-').map(Number);
+        if (!oYear || !oMonth || !oDay) continue;
+
+        const oTestDate = new Date(Date.UTC(oYear, oMonth - 1, oDay, 12, 0, 0));
+        const oWeekday = new Intl.DateTimeFormat('en-US', {
+          timeZone: 'Asia/Dhaka',
+          weekday: 'long',
+        }).format(oTestDate).toUpperCase();
+
+        if (oWeekday === item.dayOfWeek) {
+          if (addExcludedDate(oYear, oMonth, oDay)) {
+            cancelledExclusions += 1;
+          }
+        }
+      }
+    }
+
+    const slotSequence = versionSequence + (cancelledExclusions > 0 ? 2 + cancelledExclusions : 0);
+    slotSequenceMap.set(deterministicUid, slotSequence);
 
     const event = calendar.createEvent({
       id: deterministicUid,
@@ -250,12 +316,12 @@ export function buildCalendarFeed(
       summary,
       description,
       location: item.room,
-      sequence: versionSequence,
+      sequence: slotSequence,
       repeating: {
         freq: ICalEventRepeatingFreq.WEEKLY,
         byDay: [ICAL_WEEKDAY_MAP[item.dayOfWeek]],
         until: SEMESTER_END_DATE,
-        exclude: excludedHolidayDates.length > 0 ? excludedHolidayDates : undefined,
+        exclude: excludedDates.length > 0 ? excludedDates : undefined,
       },
     });
 
@@ -271,6 +337,9 @@ export function buildCalendarFeed(
   if (overrides && overrides.length > 0) {
     for (const override of overrides) {
       if (override.status === 'CANCELLED') continue;
+      // Cancelled classes are excluded from their recurring slot via EXDATE above
+      // and must not appear as events on Google Calendar / iCal feeds.
+      if (override.type === 'cancelled') continue;
       if (override.courseCode === 'ALL' || override.sectionId === 'ALL') continue;
 
       // Filter subsection-specific overrides when feed is scoped to subsection '1' or '2'
@@ -365,7 +434,6 @@ export function buildCalendarFeed(
       }
 
       const isRegular = override.type === 'regular';
-      const isCancelled = override.type === 'cancelled';
       const typeTag = override.type.toUpperCase();
       const typeBadge =
         isRegular
@@ -376,8 +444,6 @@ export function buildCalendarFeed(
           ? '[ASSIGNMENT]'
           : override.type === 'presentation'
           ? '[PRESENTATION]'
-          : override.type === 'cancelled'
-          ? '[CANCELLED]'
           : `[${typeTag}]`;
 
       const targetRoom = override.room || matchingClass?.room || 'Campus';
@@ -444,6 +510,7 @@ export function buildCalendarFeed(
               `synced from diucal.vercel.app`,
             ].filter(Boolean).join('\n');
 
+        const baseSlotSeq = slotSequenceMap.get(deterministicUid) ?? versionSequence;
         const overrideEvent = calendar.createEvent({
           id: deterministicUid,
           recurrenceId: startDate,
@@ -453,12 +520,10 @@ export function buildCalendarFeed(
           summary,
           description,
           location: targetRoom,
-          sequence: versionSequence + (isRegular ? 2 : 1),
+          sequence: baseSlotSeq + (isRegular ? 2 : 1),
         });
 
-        if (isCancelled) {
-          // No alarms for cancelled class
-        } else if (isRegular) {
+        if (isRegular) {
           overrideEvent.createAlarm({
             type: ICalAlarmType.display,
             trigger: 900, // 15 mins
