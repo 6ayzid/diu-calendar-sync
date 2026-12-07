@@ -569,6 +569,7 @@ export default function Home() {
   useEffect(() => {
     let isCancelled = false;
     const secId = activeTarget && activeTarget.type === 'section' ? activeTarget.section.id : 'ALL';
+    setEventOverrides([]);
 
     fetch(`/api/events?section=${encodeURIComponent(secId)}`)
       .then((res) => res.json())

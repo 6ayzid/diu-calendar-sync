@@ -30,6 +30,7 @@ import { VersionBadge } from './VersionBadge';
 import { ClassEventOverride } from '@/types/events';
 import { getDepartmentHoliday } from '@/data/holidays';
 import { isMidtermExamPeriod } from '@/data/midterm-exams';
+import { isFinalExamPeriod } from '@/data/final-exams';
 
 interface TimetableGridProps {
   section?: SectionMeta | null;
@@ -343,7 +344,8 @@ export function TimetableGrid({
       const maxAllowedWidth = Math.max(180, Math.min(270, visibleRight - visibleLeft - 8));
       const targetWidth = Math.round(maxAllowedWidth);
       // Height: based on content (whether description/override notice is present)
-      const targetHeight = hasNotice ? 285 : 215;
+      const maxViewportHeight = typeof window !== 'undefined' ? window.innerHeight - 32 : 600;
+      const targetHeight = Math.min(hasNotice ? 380 : 215, maxViewportHeight);
 
       // Visual center of the unexpanded card in screen coordinates
       const cardCenterX = cardRect.left + cardRect.width / 2;
@@ -1198,14 +1200,16 @@ export function TimetableGrid({
     > = {};
 
     for (const d of continuousDays) {
-      if (getDepartmentHoliday(d.isoDate) || isAfterSemesterClassEnd(d.isoDate)) {
+      const isFinalPeriod = isFinalExamPeriod(d.isoDate);
+      const isAfterClasses = isAfterSemesterClassEnd(d.isoDate);
+      if (getDepartmentHoliday(d.isoDate) || (isAfterClasses && !isFinalPeriod)) {
         map[d.globalDayIndex] = { positionedEvents: [], offGridOverrides: [] };
         continue;
       }
 
-      const isExamPeriod = isMidtermExamPeriod(d.isoDate);
-      const highDay = (d.isFriday || isExamPeriod) ? [] : highClasses.filter((c) => c.dayOfWeek === d.dayKey);
-      const lowDay = (d.isFriday || isExamPeriod) ? [] : lowClasses.filter((c) => c.dayOfWeek === d.dayKey);
+      const isExamPeriod = isMidtermExamPeriod(d.isoDate) || isFinalPeriod;
+      const highDay = (d.isFriday || isExamPeriod || isAfterClasses) ? [] : highClasses.filter((c) => c.dayOfWeek === d.dayKey);
+      const lowDay = (d.isFriday || isExamPeriod || isAfterClasses) ? [] : lowClasses.filter((c) => c.dayOfWeek === d.dayKey);
 
       // Filter active overrides for this specific date
       const activeDayOverrides = (eventOverrides || []).filter((ev) => {
@@ -1391,10 +1395,10 @@ export function TimetableGrid({
     return (
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex flex-col space-y-2 text-left select-text"
+        className="flex flex-col h-full min-h-0 space-y-2 text-left select-text"
       >
         {/* Top Header: Badge, Type & Close Button */}
-        <div className="flex items-center justify-between gap-1 pb-1 border-b border-slate-200/70 dark:border-slate-800">
+        <div className="shrink-0 flex items-center justify-between gap-1 pb-1 border-b border-slate-200/70 dark:border-slate-800">
           <div className="flex items-center gap-1.5 flex-wrap min-w-0">
             {targetBadge && isComparing && (
               <span className="px-1.5 py-0.2 rounded font-mono text-[9.5px] font-bold bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200">
@@ -1411,7 +1415,15 @@ export function TimetableGrid({
                   ? 'bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-300 border-blue-300/60 dark:border-blue-700/60'
                   : 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300 border-amber-300/60 dark:border-amber-700/60'
               }`}>
-                {override.type === 'ct' ? 'CT' : override.type === 'quiz' ? 'Quiz' : override.type === 'online' ? 'Online' : (override.type?.toUpperCase() || 'Event')}
+                {override.type === 'ct'
+                  ? 'CT'
+                  : override.type === 'quiz'
+                  ? 'Quiz'
+                  : override.type === 'online'
+                  ? 'Online'
+                  : override.type === 'exam'
+                  ? (override.id.startsWith('final-') || override.title.toLowerCase().includes('final') ? 'Final Exam' : 'Midterm Exam')
+                  : (override.type?.toUpperCase() || 'Event')}
               </span>
             ) : (
               <span className={`px-1.5 py-0.2 rounded font-mono text-[9.5px] font-bold ${
@@ -1473,7 +1485,7 @@ export function TimetableGrid({
         </div>
 
         {/* Course Title & Code */}
-        <div>
+        <div className="shrink-0">
           <h3 className="font-bold text-xs sm:text-[13px] text-slate-900 dark:text-white leading-snug">
             {displayCourseTitle}
           </h3>
@@ -1483,7 +1495,7 @@ export function TimetableGrid({
         </div>
 
         {/* Schedule & Room Info: Clean, concise 2 lines */}
-        <div className="space-y-1 font-mono text-[10.5px] text-slate-700 dark:text-slate-300 bg-slate-100/75 dark:bg-slate-800/60 rounded-lg p-2">
+        <div className="shrink-0 space-y-1 font-mono text-[10.5px] text-slate-700 dark:text-slate-300 bg-slate-100/75 dark:bg-slate-800/60 rounded-lg p-2">
           <div className="flex items-center gap-1.5 min-w-0">
             <Clock className="h-3 w-3 text-slate-400 shrink-0" />
             <span className="font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0">
@@ -1507,7 +1519,7 @@ export function TimetableGrid({
 
         {/* Live indicator if active right now */}
         {isLiveNow && (
-          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-[10px] font-mono font-medium">
+          <div className="shrink-0 flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-[10px] font-mono font-medium">
             <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse shrink-0" />
             <span>Live now</span>
           </div>
@@ -1515,7 +1527,7 @@ export function TimetableGrid({
 
         {/* Override Notice if present */}
         {override?.description && override.type !== 'regular' && (
-          <div className={`rounded-lg border p-2 text-[10.5px] font-sans leading-snug whitespace-pre-line ${
+          <div className={`min-h-0 flex-1 overflow-y-auto rounded-lg border p-2 text-[10.5px] font-sans leading-snug whitespace-pre-line ${
             override.type === 'cancelled'
               ? 'border-rose-300 dark:border-rose-800 bg-rose-50/90 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200'
               : override.type === 'exam'
@@ -1537,7 +1549,7 @@ export function TimetableGrid({
               ? item.sectionId
               : (item.batch && item.section ? `${item.batch}_${item.section}` : item.batch?.replace(/([A-Za-z]+)[12]$/, '$1'));
             return (
-              <div className="flex items-center justify-between gap-1.5 pt-1.5 border-t border-slate-200/80 dark:border-slate-800 text-[10.5px] font-mono">
+              <div className="shrink-0 flex items-center justify-between gap-1.5 pt-1.5 border-t border-slate-200/80 dark:border-slate-800 text-[10.5px] font-mono">
                 <div className="min-w-0 flex items-center gap-1.5 truncate">
                   <GraduationCap className="h-3 w-3 text-slate-400 shrink-0" />
                   <span className="font-bold text-slate-900 dark:text-slate-100 truncate">
@@ -1563,7 +1575,7 @@ export function TimetableGrid({
             );
           })()
         ) : item.teacherCode && (
-          <div className="flex items-center justify-between gap-1.5 pt-1.5 border-t border-slate-200/80 dark:border-slate-800 text-[10.5px] font-mono">
+          <div className="shrink-0 flex items-center justify-between gap-1.5 pt-1.5 border-t border-slate-200/80 dark:border-slate-800 text-[10.5px] font-mono">
             <div className="min-w-0 flex items-center gap-1 truncate">
               <User className="h-3 w-3 text-slate-400 shrink-0" />
               <span className="font-bold text-slate-900 dark:text-slate-100 truncate">
@@ -2072,14 +2084,14 @@ export function TimetableGrid({
                       </div>
                     )}
 
-                    {/* Midterm Exam Week subtle indicator when no exam is scheduled for this section today */}
-                    {!holiday && isMidtermExamPeriod(d.isoDate) && positionedEvents.length === 0 && dayOffGridOverrides.length === 0 && (
+                    {/* Midterm / Final Exam Week subtle indicator when no exam is scheduled for this section today */}
+                    {!holiday && !d.isFriday && (isMidtermExamPeriod(d.isoDate) || isFinalExamPeriod(d.isoDate)) && positionedEvents.length === 0 && dayOffGridOverrides.length === 0 && (
                       <div className="absolute top-4 inset-x-1 text-center pointer-events-none select-none z-0">
                         <span className="text-[9px] font-mono font-bold text-blue-600/50 dark:text-blue-400/40 uppercase tracking-wider block">
                           No Exam Today
                         </span>
                         <span className="text-[8px] font-mono text-blue-500/40 dark:text-blue-400/30">
-                          Midterm Week
+                          {isFinalExamPeriod(d.isoDate) ? 'Final Week' : 'Midterm Week'}
                         </span>
                       </div>
                     )}
@@ -2259,7 +2271,8 @@ export function TimetableGrid({
                         const ev = pe.override;
                         const isOnline = ev.type === 'online';
                         const isExam = ev.type === 'exam';
-                        const badgeLabel = ev.type === 'ct' ? 'CT' : isOnline ? 'ONLINE' : isExam ? 'MIDTERM' : (ev.type?.toUpperCase() || 'QUIZ');
+                        const isFinalExam = isExam && (ev.id.startsWith('final-') || ev.title.toLowerCase().includes('final'));
+                        const badgeLabel = ev.type === 'ct' ? 'CT' : isOnline ? 'ONLINE' : isExam ? (isFinalExam ? 'FINAL' : 'MIDTERM') : (ev.type?.toUpperCase() || 'QUIZ');
 
                         const isOverrideLiveNow =
                           isToday &&
@@ -2325,7 +2338,7 @@ export function TimetableGrid({
                             }}
                             className={`absolute transition-all duration-300 ease-out select-none ${
                               isCardExpanded
-                                ? `z-[60] rounded-xl shadow-xl p-2.5 sm:p-3 ring-1 ${isOnline ? 'ring-sky-500/30' : isExam ? 'ring-blue-500/30' : 'ring-emerald-500/30'} cursor-default bg-white text-slate-900 border border-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:border-slate-800 overflow-y-auto`
+                                ? `z-[60] rounded-xl shadow-xl p-2.5 sm:p-3 ring-1 ${isOnline ? 'ring-sky-500/30' : isExam ? 'ring-blue-500/30' : 'ring-emerald-500/30'} cursor-default bg-white text-slate-900 border border-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:border-slate-800 overflow-hidden`
                                 : `rounded-lg overflow-hidden flex flex-col justify-between p-1 sm:p-1.5 cursor-pointer group z-20 hover:z-25 hover:shadow-md ${overrideCardTheme}`
                             }`}
                             style={
@@ -2335,7 +2348,7 @@ export function TimetableGrid({
                                     left: `${expandedCard.style.left}px`,
                                     width: `${expandedCard.style.width}px`,
                                     height: `${expandedCard.style.height}px`,
-                                    maxHeight: '360px',
+                                    maxHeight: '420px',
                                   }
                                 : {
                                     top: `calc(${pe.topPercent}% + 2px)`,
@@ -2515,7 +2528,7 @@ export function TimetableGrid({
                         return true;
                       });
 
-                      if (cardOverride?.type === 'exam' || c.id.startsWith('midterm-')) {
+                      if (cardOverride?.type === 'exam' || c.id.startsWith('midterm-') || c.id.startsWith('final-')) {
                         cardTheme = 'bg-blue-600 hover:bg-blue-500 text-white dark:bg-blue-600 dark:hover:bg-blue-500 dark:text-white border border-blue-700/20 dark:border-blue-500/30 shadow-xs';
                         buttonBadgeClass = 'bg-white/15 hover:bg-white/25 text-white/95 border-white/20 hover:border-white/30 backdrop-blur-xs';
                       }
@@ -2621,7 +2634,7 @@ export function TimetableGrid({
                                             : cardOverride.type === 'cancelled'
                                             ? 'CANCELLED'
                                             : cardOverride.type === 'exam'
-                                            ? 'MIDTERM'
+                                            ? (cardOverride.id.startsWith('final-') || cardOverride.title.toLowerCase().includes('final') ? 'FINAL' : 'MIDTERM')
                                             : (cardOverride.type?.toUpperCase() || 'QUIZ')}
                                         </span>
                                       )}
@@ -2935,15 +2948,16 @@ export function TimetableGrid({
             const targetBadge = activeTarget ? getTargetLabel(activeTarget).badge : (section?.id || 'Class');
 
             const holiday = getDepartmentHoliday(d.isoDate);
-            const isExamPeriod = isMidtermExamPeriod(d.isoDate);
+            const isFinalPeriod = isFinalExamPeriod(d.isoDate);
+            const isExamPeriod = isMidtermExamPeriod(d.isoDate) || isFinalPeriod;
             const isAfterSemesterEnd = isAfterSemesterClassEnd(d.isoDate);
 
             const regularClasses = (d.isFriday || holiday || isExamPeriod || isAfterSemesterEnd)
               ? []
               : classes.filter((c) => c.dayOfWeek === d.dayKey);
 
-            // Standalone overrides (e.g. online/makeup classes not matching a regular routine slot)
-            const standaloneOverrides = (holiday || isAfterSemesterEnd ? [] : (eventOverrides || [])).filter((ev) => {
+            // Standalone overrides (e.g. online/makeup classes not matching a regular routine slot, or final exams)
+            const standaloneOverrides = (holiday || (isAfterSemesterEnd && !isFinalPeriod) ? [] : (eventOverrides || [])).filter((ev) => {
               if (ev.status === 'CANCELLED') return false;
               if (ev.date) {
                 const matchesIso = d.isoDate && ev.date.trim() === d.isoDate.trim();
@@ -3246,7 +3260,7 @@ export function TimetableGrid({
                                             : cardOverride.type === 'cancelled'
                                             ? 'CANCELLED'
                                             : cardOverride.type === 'exam'
-                                            ? 'MIDTERM'
+                                            ? (cardOverride.id.startsWith('final-') || cardOverride.title.toLowerCase().includes('final') ? 'FINAL' : 'MIDTERM')
                                             : (cardOverride.type?.toUpperCase() || 'QUIZ')}
                                         </span>
                                       )}

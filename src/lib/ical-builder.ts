@@ -348,8 +348,9 @@ export function buildCalendarFeed(
         continue;
       }
 
-      // No classes or overrides after December 15 this semester
-      if (override.date && override.date.trim() > '2026-12-15') {
+      // No classes or non-exam overrides after December 15 this semester; Final Exams run through December 24
+      const maxOverrideDate = override.type === 'exam' ? '2026-12-24' : '2026-12-15';
+      if (override.date && override.date.trim() > maxOverrideDate) {
         continue;
       }
 
@@ -396,15 +397,20 @@ export function buildCalendarFeed(
         }
         const examTargetRoom = override.room || matchingClass?.room || 'Exam Hall';
         const examCleanRoom = examTargetRoom.split('(')[0].trim();
-        const examUid = `midterm-${override.sectionId}-${override.id}@${sourceDomain}`;
+        const isFinalExam =
+          override.id.startsWith('final-') || override.title.toLowerCase().includes('final');
+        const examPrefix = isFinalExam ? 'final' : 'midterm';
+        const examBadge = isFinalExam ? 'FINAL EXAM' : 'MIDTERM EXAM';
+        const examHeader = isFinalExam ? 'Final Examination — Fall 2026' : 'Midterm Examination — Fall 2026';
+        const examUid = `${examPrefix}-${override.sectionId}-${override.id}@${sourceDomain}`;
         const examEvent = calendar.createEvent({
           id: examUid,
           start: startDate,
           end: endDate,
           timezone,
-          summary: `[MIDTERM EXAM] ${override.courseCode} - ${override.title}`,
+          summary: `[${examBadge}] ${override.courseCode} - ${override.title}`,
           description: [
-            `Midterm Examination — Fall 2026`,
+            examHeader,
             `Course: ${override.title} (${override.courseCode})`,
             override.description ? `${override.description}` : '',
             `Room: ${examTargetRoom}`,

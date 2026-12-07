@@ -3,13 +3,14 @@ import staticOverrides from '@/data/event-overrides.json';
 import { getRoutineGatewayUrl } from './gateway-config';
 import { robustFetch } from './robust-fetch';
 import { getMidtermExamsForSection, getAllBatchMidtermOverrides } from '@/data/midterm-exams';
+import { getFinalExamsForSection, getAllBatchFinalOverrides, FINAL_EXAM_PERIOD } from '@/data/final-exams';
 
 /**
- * Retrieves all active event overrides (Midterm exams, quizzes, assignments, cancellations, makeup classes)
+ * Retrieves all active event overrides (Midterm/Final exams, quizzes, assignments, cancellations, makeup classes)
  * for a specific section.
  *
  * Checks live upstream gateway first (if available), then falls back to local data,
- * and seamlessly merges the official Midterm Examination schedule.
+ * and seamlessly merges the official Midterm and Final Examination schedules.
  */
 export async function getEventOverridesForSection(
   sectionId: string
@@ -17,6 +18,7 @@ export async function getEventOverridesForSection(
   const normalizedSection = sectionId.toUpperCase().replace('-', '_');
   const batchNumber = normalizedSection.split('_')[0];
   const midtermExams = getMidtermExamsForSection(normalizedSection);
+  const finalExams = getFinalExamsForSection(normalizedSection);
 
   // 1. Base stored local overrides (CR updates, quizzes, makeups, university holidays)
   const localList = (staticOverrides as ClassEventOverride[]).filter((ev) => {
@@ -57,20 +59,28 @@ export async function getEventOverridesForSection(
     console.warn(`Upstream events fetch failed for section ${normalizedSection}:`, err);
   }
 
-  // 3. Seamlessly merge official Midterm Examination schedule
+  // 3. Seamlessly merge official Midterm and Final Examination schedules
   for (const ev of midtermExams) {
     map.set(ev.id, ev);
   }
+  for (const ev of finalExams) {
+    map.set(ev.id, ev);
+  }
 
-  // Filter out any events after semester end (December 15, 2026)
-  return Array.from(map.values()).filter((ev) => !ev.date || ev.date.trim() <= '2026-12-15');
+  // Filter out non-exam events after semester end (December 15, 2026), while allowing Final Exams through Dec 24
+  return Array.from(map.values()).filter((ev) => {
+    if (!ev.date) return true;
+    const d = ev.date.trim();
+    return ev.type === 'exam' ? d <= FINAL_EXAM_PERIOD.endDate : d <= '2026-12-15';
+  });
 }
 
 /**
- * Returns all stored event overrides across all sections including midterm exam routines.
+ * Returns all stored event overrides across all sections including midterm and final exam routines.
  */
 export async function getAllEventOverrides(): Promise<ClassEventOverride[]> {
   const allMidterm = getAllBatchMidtermOverrides();
+  const allFinal = getAllBatchFinalOverrides();
   const map = new Map<string, ClassEventOverride>();
   for (const ev of staticOverrides as ClassEventOverride[]) {
     map.set(ev.id, ev);
@@ -78,5 +88,12 @@ export async function getAllEventOverrides(): Promise<ClassEventOverride[]> {
   for (const ev of allMidterm) {
     map.set(ev.id, ev);
   }
-  return Array.from(map.values()).filter((ev) => !ev.date || ev.date.trim() <= '2026-12-15');
+  for (const ev of allFinal) {
+    map.set(ev.id, ev);
+  }
+  return Array.from(map.values()).filter((ev) => {
+    if (!ev.date) return true;
+    const d = ev.date.trim();
+    return ev.type === 'exam' ? d <= FINAL_EXAM_PERIOD.endDate : d <= '2026-12-15';
+  });
 }
