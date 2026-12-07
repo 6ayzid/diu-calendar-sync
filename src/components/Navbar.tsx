@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import {
   CalendarDays,
@@ -46,9 +46,35 @@ export function Navbar({
   onOpenRoomFinder,
 }: NavbarProps) {
   const isComparing = Boolean(compareState?.active && compareState.secondaryTarget);
+  const headerRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el || typeof document === 'undefined') return;
+
+    const updateNavbarHeight = () => {
+      const height = Math.round(el.getBoundingClientRect().height * 100) / 100;
+      if (height > 0) {
+        document.documentElement.style.setProperty('--navbar-height', `${height}px`);
+      }
+    };
+
+    updateNavbarHeight();
+    const ro = new ResizeObserver(updateNavbarHeight);
+    ro.observe(el);
+    window.addEventListener('resize', updateNavbarHeight);
+
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', updateNavbarHeight);
+    };
+  }, []);
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-slate-200 bg-white/95 dark:border-slate-800 dark:bg-slate-950/95 backdrop-blur-md transition-colors print:hidden">
+    <header
+      ref={headerRef}
+      className="sticky top-0 z-50 w-full border-b border-slate-200 bg-white/95 dark:border-slate-800 dark:bg-slate-950/95 backdrop-blur-md transition-colors print:hidden"
+    >
       <div className="mx-auto flex max-w-7xl 2xl:max-w-[1600px] items-center justify-between px-3 py-2 sm:px-6 gap-2 sm:gap-4">
         {/* Left: Brand Identity */}
         <Link href="/" className="flex items-center gap-2 sm:gap-2.5 min-w-0 hover:opacity-90 transition-opacity shrink-0">

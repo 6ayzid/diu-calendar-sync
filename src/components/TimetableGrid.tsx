@@ -151,7 +151,15 @@ export function TimetableGrid({
 
   // Matrix view scroll reference and selected day
   const matrixScrollRef = useRef<HTMLDivElement>(null);
+  const headerScrollRef = useRef<HTMLDivElement>(null);
+  const syncingScrollSourceRef = useRef<'header' | 'body' | null>(null);
   const scrollRafRef = useRef<number | null>(null);
+
+  const syncHeaderScrollLeft = useCallback((left: number) => {
+    if (headerScrollRef.current && Math.abs(headerScrollRef.current.scrollLeft - left) > 0.5) {
+      headerScrollRef.current.scrollLeft = left;
+    }
+  }, []);
 
   // Mouse grab-to-scroll navigation for Week View (desktop mouse grab & drag)
   const isPointerDownRef = useRef(false);
@@ -475,8 +483,10 @@ export function TimetableGrid({
     const newScrollLeft = newDayX - targetOffsetX;
 
     const maxScroll = Math.max(0, dayAreaWidth * (continuousDays.length / zoomDays - 1));
-    container.scrollLeft = Math.max(0, Math.min(maxScroll, newScrollLeft));
-  }, [zoomDays, getTimeColWidth, continuousDays.length]);
+    const clampedLeft = Math.max(0, Math.min(maxScroll, newScrollLeft));
+    container.scrollLeft = clampedLeft;
+    syncHeaderScrollLeft(clampedLeft);
+  }, [zoomDays, getTimeColWidth, continuousDays.length, syncHeaderScrollLeft]);
 
   // Spring animation ref for realistic damped bounce effect
   const springRafRef = useRef<number | null>(null);
@@ -592,6 +602,23 @@ export function TimetableGrid({
 
   // Update active week, visible day range, and today visibility based on horizontal scrolling / dragging
   const handleMatrixScroll = () => {
+    if (
+      matrixScrollRef.current &&
+      headerScrollRef.current &&
+      syncingScrollSourceRef.current !== 'header'
+    ) {
+      const bodyLeft = matrixScrollRef.current.scrollLeft;
+      if (Math.abs(headerScrollRef.current.scrollLeft - bodyLeft) > 0.5) {
+        syncingScrollSourceRef.current = 'body';
+        headerScrollRef.current.scrollLeft = bodyLeft;
+        requestAnimationFrame(() => {
+          if (syncingScrollSourceRef.current === 'body') {
+            syncingScrollSourceRef.current = null;
+          }
+        });
+      }
+    }
+
     if (scrollRafRef.current !== null) return;
 
     scrollRafRef.current = requestAnimationFrame(() => {
@@ -665,6 +692,27 @@ export function TimetableGrid({
         }
       }, 150);
     });
+  };
+
+  // Mirror horizontal scrolls initiated directly on the sticky date header row back to the timeline body
+  const handleHeaderScroll = () => {
+    if (
+      !headerScrollRef.current ||
+      !matrixScrollRef.current ||
+      syncingScrollSourceRef.current === 'body'
+    ) {
+      return;
+    }
+    const headerLeft = headerScrollRef.current.scrollLeft;
+    if (Math.abs(matrixScrollRef.current.scrollLeft - headerLeft) > 0.5) {
+      syncingScrollSourceRef.current = 'header';
+      matrixScrollRef.current.scrollLeft = headerLeft;
+      requestAnimationFrame(() => {
+        if (syncingScrollSourceRef.current === 'header') {
+          syncingScrollSourceRef.current = null;
+        }
+      });
+    }
   };
 
   // Handle window resize compression bounds
@@ -906,6 +954,7 @@ export function TimetableGrid({
     const maxScroll = Math.max(0, matrixScrollRef.current.scrollWidth - matrixScrollRef.current.clientWidth);
     const targetScroll = Math.max(0, Math.min(maxScroll, startScrollLeftRef.current - deltaX));
     matrixScrollRef.current.scrollLeft = targetScroll;
+    syncHeaderScrollLeft(targetScroll);
 
     // Track smoothed horizontal velocity (px / ms) for flick momentum
     const now = performance.now();
@@ -1052,6 +1101,7 @@ export function TimetableGrid({
       const targetLeft = Math.max(0, targetIdx * dayWidth);
 
       container.scrollLeft = targetLeft;
+      syncHeaderScrollLeft(targetLeft);
       setVisibleWeekOffset(continuousDays[todayIdx]?.weekOffset ?? 0);
       initialScrollDoneRef.current = true;
 
@@ -1088,7 +1138,7 @@ export function TimetableGrid({
       cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, [continuousDays, getTimeColWidth]);
+  }, [continuousDays, getTimeColWidth, syncHeaderScrollLeft]);
 
   // Maintain position at Today / Week 0 if toggled from agenda to matrix
   useEffect(() => {
@@ -1097,8 +1147,9 @@ export function TimetableGrid({
       if (container.clientWidth > 100 && container.scrollLeft === 0) {
         scrollToToday(false);
       }
+      syncHeaderScrollLeft(container.scrollLeft);
     }
-  }, [effectiveViewMode, scrollToToday]);
+  }, [effectiveViewMode, scrollToToday, syncHeaderScrollLeft]);
 
   // Dynamic Notion Calendar Date Title based on visible days onscreen
   const notionDateTitle = useMemo(() => {
@@ -1888,6 +1939,129 @@ export function TimetableGrid({
       {/* ============================================================== */}
       <div className={effectiveViewMode === 'matrix' ? 'block' : 'hidden print:block'}>
 
+        {/* Sticky Date Header Row: stays pinned directly beneath Navbar on vertical scroll */}
+        <div
+          data-sticky-date-row="true"
+          className="sticky z-[35] mt-1 sm:mt-2 bg-slate-50 dark:bg-[#080d1a] print:static print:bg-transparent"
+          style={{ top: 'var(--navbar-height, 53px)' }}
+        >
+          <div
+            ref={headerScrollRef}
+            onScroll={handleHeaderScroll}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUpOrCancel}
+            onPointerCancel={handlePointerUpOrCancel}
+            onClickCapture={handleClickCapture}
+            className={`calendar-header-scroll print:overflow-visible ${
+              isDragging
+                ? 'is-dragging cursor-grabbing select-none'
+                : 'cursor-grab'
+            }`}
+            style={{
+              containerType: 'inline-size',
+              scrollPaddingLeft: 'var(--col-time, 38px)',
+            }}
+          >
+            <div
+              className="grid relative print:min-w-0"
+              style={{
+                gridTemplateColumns: `var(--col-time) repeat(${continuousDays.length}, calc((100cqw - var(--col-time)) / ${zoomDays}))`,
+                gridTemplateRows: 'auto',
+                width: `calc(var(--col-time) + ${continuousDays.length} * ((100cqw - var(--col-time)) / ${zoomDays}))`,
+              }}
+            >
+              {/* ROW 1: HEADER - Col 1 is UTC+6 Timezone Label (Top Corner) */}
+              <div
+                className="sticky left-0 z-30 flex items-center justify-center p-1 bg-slate-50 dark:bg-[#080d1a] border-b border-r border-slate-200 dark:border-slate-800 shadow-[2px_0_4px_-1px_rgba(0,0,0,0.06)] dark:shadow-[2px_0_4px_-1px_rgba(0,0,0,0.3)]"
+                style={{ gridColumn: 1, gridRow: 1 }}
+              >
+                <span className="text-[9px] sm:text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                  UTC+6
+                </span>
+              </div>
+
+              {/* ROW 1: HEADER - Continuous Day Headers across weeks */}
+              {continuousDays.map((d, vIdx) => {
+                const isToday = d.isToday;
+                const isFriday = d.isFriday;
+                const isWeekStart = d.isWeekStart;
+                const holiday = getDepartmentHoliday(d.isoDate);
+
+                return (
+                  <div
+                    key={`hdr-${d.globalDayIndex}-${d.dayKey}-${d.formattedDate}`}
+                    id={`matrix-col-${d.weekOffset}-${d.dayKey}`}
+                    className={`relative z-10 flex flex-col items-center justify-center py-1.5 px-1 text-center border-b transition-colors ${
+                      isToday
+                        ? 'bg-emerald-500/[0.04] dark:bg-emerald-500/[0.07] border-b-emerald-500/40 dark:border-b-emerald-500/40'
+                        : holiday
+                        ? 'bg-amber-500/[0.03] dark:bg-amber-500/[0.05] border-b-amber-500/30 dark:border-b-amber-500/30'
+                        : 'bg-slate-50 dark:bg-[#080d1a] border-b-slate-200 dark:border-b-slate-800'
+                    } ${
+                      isWeekStart
+                        ? 'border-l-2 border-l-slate-300 dark:border-l-slate-700'
+                        : 'border-l border-l-slate-200 dark:border-l-slate-800'
+                    }`}
+                    style={{
+                      gridColumn: vIdx + 2,
+                      gridRow: 1,
+                    }}
+                  >
+                    <div className="flex items-center justify-center gap-1 min-w-0">
+                      <span
+                        className={`text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider truncate ${
+                          isToday
+                            ? 'text-emerald-600 dark:text-emerald-400 font-bold'
+                            : holiday
+                            ? 'text-amber-600 dark:text-amber-400 font-bold'
+                            : isFriday
+                            ? 'text-slate-400 dark:text-slate-500'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {zoomDays <= 1.5 ? d.dayLabel : d.dayShort}
+                      </span>
+                      {d.dayNumber === '1' && (
+                        <span className="hidden sm:inline text-[9px] font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                          {d.monthShort}
+                        </span>
+                      )}
+                    </div>
+                    <span
+                      className={`mt-0.5 inline-flex items-center justify-center font-bold text-xs sm:text-sm h-7 w-7 rounded-full transition-all ${
+                        isToday
+                          ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-white shadow-xs ring-2 ring-emerald-500/25 dark:ring-emerald-400/30'
+                          : holiday
+                          ? 'bg-amber-100 text-amber-850 dark:bg-amber-950/60 dark:text-amber-300 ring-1 ring-amber-500/40 font-bold'
+                          : isFriday
+                          ? 'text-slate-400 dark:text-slate-500 hover:bg-slate-200/50 dark:hover:bg-slate-800/40'
+                          : 'text-slate-800 dark:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800/60'
+                      }`}
+                    >
+                      {d.dayNumber}
+                    </span>
+
+                    {/* All-Day / Status Pill under day number (Google Calendar Style) */}
+                    {holiday ? (
+                      <span
+                        title={`${holiday.name} - University Closed`}
+                        className="mt-1 inline-flex items-center justify-center px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-mono font-bold bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/35 truncate max-w-full leading-none select-none shadow-2xs"
+                      >
+                        {holiday.name}
+                      </span>
+                    ) : isFriday ? (
+                      <span className="mt-1 inline-flex items-center justify-center px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-mono text-slate-400 dark:text-slate-500 bg-slate-200/40 dark:bg-slate-800/30 truncate max-w-full leading-none select-none">
+                        Weekend
+                      </span>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
         {/* Timetable Grid Container: Sideways scrollable + Draggable scrollbar + Pinch to zoom */}
         <div
           ref={matrixScrollRef}
@@ -1897,7 +2071,7 @@ export function TimetableGrid({
           onPointerUp={handlePointerUpOrCancel}
           onPointerCancel={handlePointerUpOrCancel}
           onClickCapture={handleClickCapture}
-          className={`calendar-matrix-scroll mt-1 sm:mt-2 pb-2 print:overflow-visible print:pb-0 ${
+          className={`calendar-matrix-scroll pb-2 print:overflow-visible print:pb-0 ${
             isDragging
               ? 'is-dragging cursor-grabbing select-none'
               : 'cursor-grab'
@@ -1911,102 +2085,14 @@ export function TimetableGrid({
             className="timeline-grid-layout relative print:min-w-0"
             style={{
               gridTemplateColumns: `var(--col-time) repeat(${continuousDays.length}, calc((100cqw - var(--col-time)) / ${zoomDays}))`,
-              gridTemplateRows: hasAnyOffGridOverrides ? 'auto 600px auto' : 'auto 600px',
+              gridTemplateRows: hasAnyOffGridOverrides ? '600px auto' : '600px',
               width: `calc(var(--col-time) + ${continuousDays.length} * ((100cqw - var(--col-time)) / ${zoomDays}))`,
             }}
           >
-            {/* ROW 1: HEADER - Col 1 is UTC+6 Timezone Label (Top Corner) */}
-            <div
-              className="sticky top-0 left-0 z-35 flex items-center justify-center p-1 bg-slate-50 dark:bg-[#080d1a] border-b border-r border-slate-200 dark:border-slate-800 shadow-[2px_0_4px_-1px_rgba(0,0,0,0.06)] dark:shadow-[2px_0_4px_-1px_rgba(0,0,0,0.3)]"
-              style={{ gridColumn: 1, gridRow: 1 }}
-            >
-              <span className="text-[9px] sm:text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                UTC+6
-              </span>
-            </div>
-
-            {/* ROW 1: HEADER - Continuous Day Headers across weeks */}
-            {continuousDays.map((d, vIdx) => {
-              const isToday = d.isToday;
-              const isFriday = d.isFriday;
-              const isWeekStart = d.isWeekStart;
-              const holiday = getDepartmentHoliday(d.isoDate);
-
-              return (
-                <div
-                  key={`hdr-${d.globalDayIndex}-${d.dayKey}-${d.formattedDate}`}
-                  id={`matrix-col-${d.weekOffset}-${d.dayKey}`}
-                  className={`sticky top-0 z-26 flex flex-col items-center justify-center py-1.5 px-1 text-center border-b transition-colors ${
-                    isToday
-                      ? 'bg-emerald-500/[0.04] dark:bg-emerald-500/[0.07] border-b-emerald-500/40 dark:border-b-emerald-500/40'
-                      : holiday
-                      ? 'bg-amber-500/[0.03] dark:bg-amber-500/[0.05] border-b-amber-500/30 dark:border-b-amber-500/30'
-                      : 'bg-slate-50 dark:bg-[#080d1a] border-b-slate-200 dark:border-b-slate-800'
-                  } ${
-                    isWeekStart
-                      ? 'border-l-2 border-l-slate-300 dark:border-l-slate-700'
-                      : 'border-l border-l-slate-200 dark:border-l-slate-800'
-                  }`}
-                  style={{
-                    gridColumn: vIdx + 2,
-                    gridRow: 1,
-                  }}
-                >
-                  <div className="flex items-center justify-center gap-1 min-w-0">
-                    <span
-                      className={`text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider truncate ${
-                        isToday
-                          ? 'text-emerald-600 dark:text-emerald-400 font-bold'
-                          : holiday
-                          ? 'text-amber-600 dark:text-amber-400 font-bold'
-                          : isFriday
-                          ? 'text-slate-400 dark:text-slate-500'
-                          : 'text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
-                      {zoomDays <= 1.5 ? d.dayLabel : d.dayShort}
-                    </span>
-                    {d.dayNumber === '1' && (
-                      <span className="hidden sm:inline text-[9px] font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                        {d.monthShort}
-                      </span>
-                    )}
-                  </div>
-                  <span
-                    className={`mt-0.5 inline-flex items-center justify-center font-bold text-xs sm:text-sm h-7 w-7 rounded-full transition-all ${
-                      isToday
-                        ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-white shadow-xs ring-2 ring-emerald-500/25 dark:ring-emerald-400/30'
-                        : holiday
-                        ? 'bg-amber-100 text-amber-850 dark:bg-amber-950/60 dark:text-amber-300 ring-1 ring-amber-500/40 font-bold'
-                        : isFriday
-                        ? 'text-slate-400 dark:text-slate-500 hover:bg-slate-200/50 dark:hover:bg-slate-800/40'
-                        : 'text-slate-800 dark:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800/60'
-                    }`}
-                  >
-                    {d.dayNumber}
-                  </span>
-
-                  {/* All-Day / Status Pill under day number (Google Calendar Style) */}
-                  {holiday ? (
-                    <span
-                      title={`${holiday.name} - University Closed`}
-                      className="mt-1 inline-flex items-center justify-center px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-mono font-bold bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/35 truncate max-w-full leading-none select-none shadow-2xs"
-                    >
-                      {holiday.name}
-                    </span>
-                  ) : isFriday ? (
-                    <span className="mt-1 inline-flex items-center justify-center px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-mono text-slate-400 dark:text-slate-500 bg-slate-200/40 dark:bg-slate-800/30 truncate max-w-full leading-none select-none">
-                      Weekend
-                    </span>
-                  ) : null}
-                </div>
-              );
-            })}
-
-            {/* ROW 2: TIMELINE - TIME Y-AXIS LABELS (Col 1 - Topest Element Above Scrolling Cards) */}
+            {/* ROW 1: TIMELINE - TIME Y-AXIS LABELS (Col 1 - Topest Element Above Scrolling Cards) */}
             <div
               className="sticky left-0 z-30 relative h-[600px] bg-slate-50 dark:bg-[#080d1a] border-r border-slate-200/80 dark:border-slate-800/80 shadow-[2px_0_6px_-2px_rgba(0,0,0,0.08)] dark:shadow-[2px_0_6px_-2px_rgba(0,0,0,0.4)]"
-              style={{ gridColumn: 1, gridRow: 2 }}
+              style={{ gridColumn: 1, gridRow: 1 }}
             >
               {HOURLY_MARKS.map((mark, mIdx) => {
                 const isFirst = mIdx === 0;
@@ -2034,7 +2120,7 @@ export function TimetableGrid({
               })}
             </div>
 
-            {/* ROW 2: DAY TIMELINE COLUMNS (Cols 2 to continuousDays.length + 1) */}
+            {/* ROW 1: DAY TIMELINE COLUMNS (Cols 2 to continuousDays.length + 1) */}
             {continuousDays.map((d, vIdx) => {
               const isToday = d.isToday;
               const isFriday = d.isFriday;
@@ -2062,7 +2148,7 @@ export function TimetableGrid({
                   } ${holiday ? 'bg-amber-500/[0.015] dark:bg-amber-500/[0.025]' : ''}`}
                   style={{
                     gridColumn: vIdx + 2,
-                    gridRow: 2,
+                    gridRow: 1,
                   }}
                 >
                   {/* Background Hourly Grid Lines (Clean subtle solid calendar guidelines) */}
@@ -2776,12 +2862,12 @@ export function TimetableGrid({
               );
             })}
 
-            {/* ROW 3 (optional): EVENING / OFF-GRID STRIP AT BOTTOM OF GRID */}
+            {/* ROW 2 (optional): EVENING / OFF-GRID STRIP AT BOTTOM OF GRID */}
             {hasAnyOffGridOverrides && (
               <>
                 <div
                   className="sticky left-0 z-30 flex items-center justify-end pr-1 sm:pr-2 py-1 bg-slate-50 dark:bg-[#080d1a] border-t border-b border-r border-slate-200 dark:border-slate-800 shadow-[2px_0_4px_-1px_rgba(0,0,0,0.06)] dark:shadow-[2px_0_4px_-1px_rgba(0,0,0,0.3)] select-none"
-                  style={{ gridColumn: 1, gridRow: 3 }}
+                  style={{ gridColumn: 1, gridRow: 2 }}
                 >
                   <span className="text-[8.5px] sm:text-[9.5px] font-mono font-medium uppercase tracking-tight text-slate-400 dark:text-slate-500 whitespace-nowrap">
                     6 PM+
@@ -2811,7 +2897,7 @@ export function TimetableGrid({
                       } ${holiday ? 'bg-amber-500/[0.015] dark:bg-amber-500/[0.025]' : ''}`}
                       style={{
                         gridColumn: vIdx + 2,
-                        gridRow: 3,
+                        gridRow: 2,
                       }}
                     >
                       {dayOffGridOverrides.map((ev) => {
