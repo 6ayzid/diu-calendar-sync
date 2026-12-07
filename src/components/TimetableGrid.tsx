@@ -68,6 +68,23 @@ const DAYS: { key: DayOfWeek; label: string; short: string; colIndex: number }[]
   { key: 'THURSDAY', label: 'Thursday', short: 'Thu', colIndex: 7 },
 ];
 
+function formatDateRangeTitle(
+  days: ContinuousScheduleDay[],
+  startIdx: number,
+  endIdx: number
+): string {
+  if (days.length === 0) return 'October 2026';
+  const first = days[startIdx] || days[0];
+  const last = days[endIdx] || first;
+  if (first && last) {
+    if (first.monthShort === last.monthShort) {
+      return `${first.monthLong} ${first.year}`;
+    }
+    return `${first.monthShort} – ${last.monthShort} ${last.year}`;
+  }
+  return 'October 2026';
+}
+
 export function TimetableGrid({
   section,
   subSection,
@@ -136,28 +153,35 @@ export function TimetableGrid({
 
   // Current visible week offset based on horizontal scroll position
   const [visibleWeekOffset, setVisibleWeekOffset] = useState<number>(0);
+  const visibleWeekOffsetRef = useRef<number>(0);
 
   // Whether Today is currently present onscreen inside the matrix scroll viewport
   const [isTodayVisible, setIsTodayVisible] = useState<boolean>(true);
   const isTodayVisibleRef = useRef<boolean>(true);
 
-  // Range of day indices currently visible onscreen
-  const [visibleDateRange, setVisibleDateRange] = useState<{ startIdx: number; endIdx: number }>(() => {
+  // Formatted date range title for visible days onscreen (only triggers React re-render if title string changes)
+  const [matrixDateTitle, setMatrixDateTitle] = useState<string>(() => {
     const todayIdx = continuousDays.findIndex((d) => d.isToday);
     const start = todayIdx >= 0 ? todayIdx : 0;
-    return { startIdx: start, endIdx: Math.min(continuousDays.length - 1, start + 2) };
+    const end = Math.min(continuousDays.length - 1, start + 2);
+    return formatDateRangeTitle(continuousDays, start, end);
   });
-  const visibleDateRangeRef = useRef(visibleDateRange);
+  const matrixDateTitleRef = useRef<string>(matrixDateTitle);
 
-  // Matrix view scroll reference and selected day
+  // Matrix view scroll reference and GPU-composited sticky header track ref
   const matrixScrollRef = useRef<HTMLDivElement>(null);
-  const headerScrollRef = useRef<HTMLDivElement>(null);
-  const syncingScrollSourceRef = useRef<'header' | 'body' | null>(null);
-  const scrollRafRef = useRef<number | null>(null);
+  const headerTrackRef = useRef<HTMLDivElement>(null);
+  const headerTouchRef = useRef<{
+    startX: number;
+    startY: number;
+    startLeft: number;
+    axis: 'x' | 'y' | null;
+  } | null>(null);
+  const scrollMetaTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-  const syncHeaderScrollLeft = useCallback((left: number) => {
-    if (headerScrollRef.current && Math.abs(headerScrollRef.current.scrollLeft - left) > 0.5) {
-      headerScrollRef.current.scrollLeft = left;
+  const syncHeaderTransform = useCallback((left: number) => {
+    if (headerTrackRef.current) {
+      headerTrackRef.current.style.transform = `translate3d(${-left}px, 0, 0)`;
     }
   }, []);
 
@@ -485,8 +509,8 @@ export function TimetableGrid({
     const maxScroll = Math.max(0, dayAreaWidth * (continuousDays.length / zoomDays - 1));
     const clampedLeft = Math.max(0, Math.min(maxScroll, newScrollLeft));
     container.scrollLeft = clampedLeft;
-    syncHeaderScrollLeft(clampedLeft);
-  }, [zoomDays, getTimeColWidth, continuousDays.length, syncHeaderScrollLeft]);
+    syncHeaderTransform(clampedLeft);
+  }, [zoomDays, getTimeColWidth, continuousDays.length, syncHeaderTransform]);
 
   // Spring animation ref for realistic damped bounce effect
   const springRafRef = useRef<number | null>(null);
@@ -565,8 +589,6 @@ export function TimetableGrid({
     };
   }, []);
 
-  const [selectedGridDay, setSelectedGridDay] = useState<DayOfWeek>(todayDay || 'SATURDAY');
-
   // Render all 6 days continuously so horizontal scroll / bar movement is always possible
   const visibleGridDays = DAYS;
 
@@ -574,7 +596,7 @@ export function TimetableGrid({
     if (!matrixScrollRef.current) return;
     const container = matrixScrollRef.current;
     let targetIdx = continuousDays.findIndex(
-      (d) => d.weekOffset === visibleWeekOffset && d.dayKey === dayKey
+      (d) => d.weekOffset === visibleWeekOffsetRef.current && d.dayKey === dayKey
     );
     if (targetIdx < 0) {
       targetIdx = continuousDays.findIndex(
@@ -590,47 +612,19 @@ export function TimetableGrid({
         behavior: smooth ? 'smooth' : 'auto',
       });
     }
-  }, [continuousDays, visibleWeekOffset, getTimeColWidth]);
+  }, [continuousDays, getTimeColWidth]);
 
-  const scrollEndTimerRef = useRef<NodeJS.Timeout | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (scrollEndTimerRef.current) clearTimeout(scrollEndTimerRef.current);
-    };
-  }, []);
-
-  // Update active week, visible day range, and today visibility based on horizontal scrolling / dragging
-  const handleMatrixScroll = () => {
-    if (
-      matrixScrollRef.current &&
-      headerScrollRef.current &&
-      syncingScrollSourceRef.current !== 'header'
-    ) {
-      const bodyLeft = matrixScrollRef.current.scrollLeft;
-      if (Math.abs(headerScrollRef.current.scrollLeft - bodyLeft) > 0.5) {
-        syncingScrollSourceRef.current = 'body';
-        headerScrollRef.current.scrollLeft = bodyLeft;
-        requestAnimationFrame(() => {
-          if (syncingScrollSourceRef.current === 'body') {
-            syncingScrollSourceRef.current = null;
-          }
-        });
-      }
-    }
-
-    if (scrollRafRef.current !== null) return;
-
-    scrollRafRef.current = requestAnimationFrame(() => {
-      scrollRafRef.current = null;
-      if (!matrixScrollRef.current) return;
+  // Compute and commit settled metadata (month title, Today visibility, week offset) without mid-fling React re-renders
+  const syncScrollMetaNow = useCallback(
+    (notifyActiveDay = false) => {
       const container = matrixScrollRef.current;
+      if (!container) return;
+
       const timeWidth = getTimeColWidth();
       const dayAreaWidth = Math.max(1, container.clientWidth - timeWidth);
       const dayWidth = dayAreaWidth / zoomDaysRef.current;
       const scrollLeft = container.scrollLeft;
 
-      // Identify active week by looking at the day occupying the center of the viewport
       const centerScrollLeft = scrollLeft + dayAreaWidth / 2;
       const centerDayIdx = Math.max(
         0,
@@ -638,8 +632,6 @@ export function TimetableGrid({
       );
       const centerDay = continuousDays[centerDayIdx];
 
-      // Visible day indices range in viewport
-      // A day is visible if a meaningful portion (>= 20px) is inside [scrollLeft, scrollLeft + dayAreaWidth]
       const startDayIdx = Math.max(
         0,
         Math.min(continuousDays.length - 1, Math.floor((scrollLeft + 20) / dayWidth))
@@ -652,67 +644,101 @@ export function TimetableGrid({
         )
       );
 
-      // Check whether Today's column is currently present on screen
       const todayIdx = continuousDays.findIndex((d) => d.isToday);
       const todayOnScreen = todayIdx >= 0 && todayIdx >= startDayIdx && todayIdx <= endDayIdx;
-
       if (todayOnScreen !== isTodayVisibleRef.current) {
         isTodayVisibleRef.current = todayOnScreen;
         setIsTodayVisible(todayOnScreen);
       }
 
-      if (
-        startDayIdx !== visibleDateRangeRef.current.startIdx ||
-        endDayIdx !== visibleDateRangeRef.current.endIdx
-      ) {
-        visibleDateRangeRef.current = { startIdx: startDayIdx, endIdx: endDayIdx };
-        setVisibleDateRange({ startIdx: startDayIdx, endIdx: endDayIdx });
+      const nextTitle = formatDateRangeTitle(continuousDays, startDayIdx, endDayIdx);
+      if (nextTitle !== matrixDateTitleRef.current) {
+        matrixDateTitleRef.current = nextTitle;
+        setMatrixDateTitle(nextTitle);
       }
 
-      // Left-most visible day for active day selection
-      const leftDayIdx = Math.max(
-        0,
-        Math.min(continuousDays.length - 1, Math.round(scrollLeft / dayWidth))
-      );
-      const leftDay = continuousDays[leftDayIdx];
-
-      if (centerDay && centerDay.weekOffset !== visibleWeekOffset) {
+      if (centerDay && centerDay.weekOffset !== visibleWeekOffsetRef.current) {
+        visibleWeekOffsetRef.current = centerDay.weekOffset;
         setVisibleWeekOffset(centerDay.weekOffset);
       }
-      if (leftDay && leftDay.dayKey !== 'FRIDAY' && leftDay.dayKey !== selectedGridDay) {
-        setSelectedGridDay(leftDay.dayKey as DayOfWeek);
-      }
 
-      if (scrollEndTimerRef.current) {
-        clearTimeout(scrollEndTimerRef.current);
-      }
-      scrollEndTimerRef.current = setTimeout(() => {
-        if (leftDay && leftDay.dayKey !== 'FRIDAY' && !isPointerDownRef.current && !hasDraggedRef.current) {
+      if (notifyActiveDay && !isPointerDownRef.current && !hasDraggedRef.current) {
+        const leftDayIdx = Math.max(
+          0,
+          Math.min(continuousDays.length - 1, Math.round(scrollLeft / dayWidth))
+        );
+        const leftDay = continuousDays[leftDayIdx];
+        if (leftDay && leftDay.dayKey !== 'FRIDAY') {
           onActiveDayChange?.(leftDay.dayKey as DayOfWeek);
         }
-      }, 150);
-    });
+      }
+    },
+    [continuousDays, getTimeColWidth, onActiveDayChange]
+  );
+
+  // Sync sticky header track on GPU via native passive scroll listener + trailing debounce for metadata
+  useEffect(() => {
+    const el = matrixScrollRef.current;
+    if (!el) return;
+
+    const onNativeScroll = () => {
+      syncHeaderTransform(el.scrollLeft);
+      if (scrollMetaTimerRef.current) {
+        clearTimeout(scrollMetaTimerRef.current);
+      }
+      scrollMetaTimerRef.current = setTimeout(() => {
+        syncScrollMetaNow(true);
+      }, 100);
+    };
+
+    el.addEventListener('scroll', onNativeScroll, { passive: true });
+    return () => {
+      el.removeEventListener('scroll', onNativeScroll);
+      if (scrollMetaTimerRef.current) {
+        clearTimeout(scrollMetaTimerRef.current);
+      }
+    };
+  }, [syncHeaderTransform, syncScrollMetaNow]);
+
+  // Also refresh date title immediately when zoomDays settles
+  useEffect(() => {
+    syncScrollMetaNow(false);
+  }, [zoomDays, syncScrollMetaNow]);
+
+  // Forward horizontal-only touch swipes on the sticky date header row directly to the timeline scroller
+  const handleHeaderTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1 || !matrixScrollRef.current) return;
+    const t = e.touches[0];
+    headerTouchRef.current = {
+      startX: t.clientX,
+      startY: t.clientY,
+      startLeft: matrixScrollRef.current.scrollLeft,
+      axis: null,
+    };
   };
 
-  // Mirror horizontal scrolls initiated directly on the sticky date header row back to the timeline body
-  const handleHeaderScroll = () => {
-    if (
-      !headerScrollRef.current ||
-      !matrixScrollRef.current ||
-      syncingScrollSourceRef.current === 'body'
-    ) {
-      return;
+  const handleHeaderTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!headerTouchRef.current || e.touches.length !== 1 || !matrixScrollRef.current) return;
+    const t = e.touches[0];
+    const dx = t.clientX - headerTouchRef.current.startX;
+    const dy = t.clientY - headerTouchRef.current.startY;
+
+    if (!headerTouchRef.current.axis) {
+      if (Math.hypot(dx, dy) < 6) return;
+      headerTouchRef.current.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
     }
-    const headerLeft = headerScrollRef.current.scrollLeft;
-    if (Math.abs(matrixScrollRef.current.scrollLeft - headerLeft) > 0.5) {
-      syncingScrollSourceRef.current = 'header';
-      matrixScrollRef.current.scrollLeft = headerLeft;
-      requestAnimationFrame(() => {
-        if (syncingScrollSourceRef.current === 'header') {
-          syncingScrollSourceRef.current = null;
-        }
-      });
+
+    if (headerTouchRef.current.axis === 'x') {
+      const el = matrixScrollRef.current;
+      const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+      const nextLeft = Math.max(0, Math.min(maxScroll, headerTouchRef.current.startLeft - dx));
+      el.scrollLeft = nextLeft;
+      syncHeaderTransform(nextLeft);
     }
+  };
+
+  const handleHeaderTouchEnd = () => {
+    headerTouchRef.current = null;
   };
 
   // Handle window resize compression bounds
@@ -724,11 +750,14 @@ export function TimetableGrid({
       if (zoomDaysRef.current > limit) {
         triggerSpringBounce(limit);
       }
-      handleMatrixScroll();
+      if (matrixScrollRef.current) {
+        syncHeaderTransform(matrixScrollRef.current.scrollLeft);
+      }
+      syncScrollMetaNow(false);
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
-  }, [getCompressionLimit, triggerSpringBounce, measureTimeColWidth]);
+  }, [getCompressionLimit, triggerSpringBounce, measureTimeColWidth, syncHeaderTransform, syncScrollMetaNow]);
 
   // Continuous pinch & wheel zoom handlers attached with { passive: false }
   const initialTouchDistRef = useRef<number | null>(null);
@@ -954,7 +983,7 @@ export function TimetableGrid({
     const maxScroll = Math.max(0, matrixScrollRef.current.scrollWidth - matrixScrollRef.current.clientWidth);
     const targetScroll = Math.max(0, Math.min(maxScroll, startScrollLeftRef.current - deltaX));
     matrixScrollRef.current.scrollLeft = targetScroll;
-    syncHeaderScrollLeft(targetScroll);
+    syncHeaderTransform(targetScroll);
 
     // Track smoothed horizontal velocity (px / ms) for flick momentum
     const now = performance.now();
@@ -1044,14 +1073,20 @@ export function TimetableGrid({
     const timeWidth = getTimeColWidth();
     const dayAreaWidth = Math.max(1, container.clientWidth - timeWidth);
     const dayWidth = dayAreaWidth / zoomDaysRef.current;
+    const targetLeft = Math.max(0, targetIdx * dayWidth);
     container.scrollTo({
-      left: Math.max(0, targetIdx * dayWidth),
+      left: targetLeft,
       behavior: smooth ? 'smooth' : 'auto',
     });
-    setVisibleWeekOffset(continuousDays[todayIdx]?.weekOffset ?? 0);
+    if (!smooth) {
+      syncHeaderTransform(targetLeft);
+    }
+    const weekOffset = continuousDays[todayIdx]?.weekOffset ?? 0;
+    visibleWeekOffsetRef.current = weekOffset;
+    setVisibleWeekOffset(weekOffset);
     isTodayVisibleRef.current = true;
     setIsTodayVisible(true);
-  }, [continuousDays, getTimeColWidth]);
+  }, [continuousDays, getTimeColWidth, syncHeaderTransform]);
 
   const handlePrev = useCallback(() => {
     if (!matrixScrollRef.current) return;
@@ -1101,8 +1136,10 @@ export function TimetableGrid({
       const targetLeft = Math.max(0, targetIdx * dayWidth);
 
       container.scrollLeft = targetLeft;
-      syncHeaderScrollLeft(targetLeft);
-      setVisibleWeekOffset(continuousDays[todayIdx]?.weekOffset ?? 0);
+      syncHeaderTransform(targetLeft);
+      const weekOffset = continuousDays[todayIdx]?.weekOffset ?? 0;
+      visibleWeekOffsetRef.current = weekOffset;
+      setVisibleWeekOffset(weekOffset);
       initialScrollDoneRef.current = true;
 
       const startDayIdx = targetIdx;
@@ -1110,8 +1147,11 @@ export function TimetableGrid({
         continuousDays.length - 1,
         targetIdx + Math.max(1, Math.round(currentZoom)) - 1
       );
-      visibleDateRangeRef.current = { startIdx: startDayIdx, endIdx: endDayIdx };
-      setVisibleDateRange({ startIdx: startDayIdx, endIdx: endDayIdx });
+      const nextTitle = formatDateRangeTitle(continuousDays, startDayIdx, endDayIdx);
+      if (nextTitle !== matrixDateTitleRef.current) {
+        matrixDateTitleRef.current = nextTitle;
+        setMatrixDateTitle(nextTitle);
+      }
       isTodayVisibleRef.current = true;
       setIsTodayVisible(true);
       return true;
@@ -1138,7 +1178,7 @@ export function TimetableGrid({
       cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, [continuousDays, getTimeColWidth, syncHeaderScrollLeft]);
+  }, [continuousDays, getTimeColWidth, syncHeaderTransform]);
 
   // Maintain position at Today / Week 0 if toggled from agenda to matrix
   useEffect(() => {
@@ -1147,9 +1187,10 @@ export function TimetableGrid({
       if (container.clientWidth > 100 && container.scrollLeft === 0) {
         scrollToToday(false);
       }
-      syncHeaderScrollLeft(container.scrollLeft);
+      syncHeaderTransform(container.scrollLeft);
+      syncScrollMetaNow(false);
     }
-  }, [effectiveViewMode, scrollToToday, syncHeaderScrollLeft]);
+  }, [effectiveViewMode, scrollToToday, syncHeaderTransform, syncScrollMetaNow]);
 
   // Dynamic Notion Calendar Date Title based on visible days onscreen
   const notionDateTitle = useMemo(() => {
@@ -1157,19 +1198,8 @@ export function TimetableGrid({
       const firstUpcoming = upcomingDays[0];
       return firstUpcoming ? `${firstUpcoming.monthLong} ${firstUpcoming.year || 2026}` : 'Schedule';
     }
-
-    if (continuousDays.length === 0) return 'October 2026';
-
-    const first = continuousDays[visibleDateRange.startIdx] || continuousDays[0];
-    const last = continuousDays[visibleDateRange.endIdx] || first;
-    if (first && last) {
-      if (first.monthShort === last.monthShort) {
-        return `${first.monthLong} ${first.year}`;
-      }
-      return `${first.monthShort} – ${last.monthShort} ${last.year}`;
-    }
-    return 'October 2026';
-  }, [continuousDays, visibleDateRange, effectiveViewMode, upcomingDays]);
+    return matrixDateTitle;
+  }, [effectiveViewMode, upcomingDays, matrixDateTitle]);
 
   // Calendar View Keyboard Shortcuts: W for Week, D/A for Day, Arrows/J/K for Week Navigation
   useEffect(() => {
@@ -1939,125 +1969,124 @@ export function TimetableGrid({
       {/* ============================================================== */}
       <div className={effectiveViewMode === 'matrix' ? 'block' : 'hidden print:block'}>
 
-        {/* Sticky Date Header Row: stays pinned directly beneath Navbar on vertical scroll */}
+        {/* Sticky Date Header Row: GPU-composited track stays pinned directly beneath Navbar on vertical scroll */}
         <div
           data-sticky-date-row="true"
-          className="sticky z-[35] mt-1 sm:mt-2 bg-slate-50 dark:bg-[#080d1a] print:static print:bg-transparent"
-          style={{ top: 'var(--navbar-height, 53px)' }}
+          className={`calendar-header-bar sticky z-[35] mt-1 sm:mt-2 bg-slate-50 dark:bg-[#080d1a] print:static print:bg-transparent ${
+            isDragging ? 'is-dragging cursor-grabbing select-none' : 'cursor-grab'
+          }`}
+          style={{
+            top: 'var(--navbar-height, 53px)',
+            containerType: 'inline-size',
+          }}
         >
-          <div
-            ref={headerScrollRef}
-            onScroll={handleHeaderScroll}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUpOrCancel}
-            onPointerCancel={handlePointerUpOrCancel}
-            onClickCapture={handleClickCapture}
-            className={`calendar-header-scroll print:overflow-visible ${
-              isDragging
-                ? 'is-dragging cursor-grabbing select-none'
-                : 'cursor-grab'
-            }`}
-            style={{
-              containerType: 'inline-size',
-              scrollPaddingLeft: 'var(--col-time, 38px)',
-            }}
-          >
+          <div className="flex w-full select-none">
+            {/* ROW 1: HEADER - Col 1 is UTC+6 Timezone Label (Top Corner) */}
             <div
-              className="grid relative print:min-w-0"
-              style={{
-                gridTemplateColumns: `var(--col-time) repeat(${continuousDays.length}, calc((100cqw - var(--col-time)) / ${zoomDays}))`,
-                gridTemplateRows: 'auto',
-                width: `calc(var(--col-time) + ${continuousDays.length} * ((100cqw - var(--col-time)) / ${zoomDays}))`,
-              }}
+              className="shrink-0 relative z-20 flex items-center justify-center p-1 bg-slate-50 dark:bg-[#080d1a] border-b border-r border-slate-200 dark:border-slate-800 shadow-[2px_0_4px_-1px_rgba(0,0,0,0.06)] dark:shadow-[2px_0_4px_-1px_rgba(0,0,0,0.3)]"
+              style={{ width: 'var(--col-time)' }}
             >
-              {/* ROW 1: HEADER - Col 1 is UTC+6 Timezone Label (Top Corner) */}
+              <span className="text-[9px] sm:text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                UTC+6
+              </span>
+            </div>
+
+            {/* ROW 1: HEADER - Clipped viewport translating GPU track horizontally */}
+            <div
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUpOrCancel}
+              onPointerCancel={handlePointerUpOrCancel}
+              onClickCapture={handleClickCapture}
+              onTouchStart={handleHeaderTouchStart}
+              onTouchMove={handleHeaderTouchMove}
+              onTouchEnd={handleHeaderTouchEnd}
+              onTouchCancel={handleHeaderTouchEnd}
+              className="flex-1 min-w-0 overflow-hidden print:overflow-visible"
+              style={{ touchAction: 'pan-y' }}
+            >
               <div
-                className="sticky left-0 z-30 flex items-center justify-center p-1 bg-slate-50 dark:bg-[#080d1a] border-b border-r border-slate-200 dark:border-slate-800 shadow-[2px_0_4px_-1px_rgba(0,0,0,0.06)] dark:shadow-[2px_0_4px_-1px_rgba(0,0,0,0.3)]"
-                style={{ gridColumn: 1, gridRow: 1 }}
+                ref={headerTrackRef}
+                className="grid will-change-transform print:!transform-none"
+                style={{
+                  gridTemplateColumns: `repeat(${continuousDays.length}, calc((100cqw - var(--col-time)) / ${zoomDays}))`,
+                  gridTemplateRows: 'auto',
+                  width: `calc(${continuousDays.length} * ((100cqw - var(--col-time)) / ${zoomDays}))`,
+                }}
               >
-                <span className="text-[9px] sm:text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                  UTC+6
-                </span>
-              </div>
+                {continuousDays.map((d, vIdx) => {
+                  const isToday = d.isToday;
+                  const isFriday = d.isFriday;
+                  const isWeekStart = d.isWeekStart;
+                  const holiday = getDepartmentHoliday(d.isoDate);
 
-              {/* ROW 1: HEADER - Continuous Day Headers across weeks */}
-              {continuousDays.map((d, vIdx) => {
-                const isToday = d.isToday;
-                const isFriday = d.isFriday;
-                const isWeekStart = d.isWeekStart;
-                const holiday = getDepartmentHoliday(d.isoDate);
-
-                return (
-                  <div
-                    key={`hdr-${d.globalDayIndex}-${d.dayKey}-${d.formattedDate}`}
-                    id={`matrix-col-${d.weekOffset}-${d.dayKey}`}
-                    className={`relative z-10 flex flex-col items-center justify-center py-1.5 px-1 text-center border-b transition-colors ${
-                      isToday
-                        ? 'bg-emerald-500/[0.04] dark:bg-emerald-500/[0.07] border-b-emerald-500/40 dark:border-b-emerald-500/40'
-                        : holiday
-                        ? 'bg-amber-500/[0.03] dark:bg-amber-500/[0.05] border-b-amber-500/30 dark:border-b-amber-500/30'
-                        : 'bg-slate-50 dark:bg-[#080d1a] border-b-slate-200 dark:border-b-slate-800'
-                    } ${
-                      isWeekStart
-                        ? 'border-l-2 border-l-slate-300 dark:border-l-slate-700'
-                        : 'border-l border-l-slate-200 dark:border-l-slate-800'
-                    }`}
-                    style={{
-                      gridColumn: vIdx + 2,
-                      gridRow: 1,
-                    }}
-                  >
-                    <div className="flex items-center justify-center gap-1 min-w-0">
+                  return (
+                    <div
+                      key={`hdr-${d.globalDayIndex}-${d.dayKey}-${d.formattedDate}`}
+                      id={`matrix-col-${d.weekOffset}-${d.dayKey}`}
+                      className={`relative z-10 flex flex-col items-center justify-center py-1.5 px-1 text-center border-b ${
+                        isToday
+                          ? 'bg-emerald-500/[0.04] dark:bg-emerald-500/[0.07] border-b-emerald-500/40 dark:border-b-emerald-500/40'
+                          : holiday
+                          ? 'bg-amber-500/[0.03] dark:bg-amber-500/[0.05] border-b-amber-500/30 dark:border-b-amber-500/30'
+                          : 'bg-slate-50 dark:bg-[#080d1a] border-b-slate-200 dark:border-b-slate-800'
+                      } ${
+                        isWeekStart
+                          ? 'border-l-2 border-l-slate-300 dark:border-l-slate-700'
+                          : 'border-l border-l-slate-200 dark:border-l-slate-800'
+                      }`}
+                      style={{
+                        gridColumn: vIdx + 1,
+                        gridRow: 1,
+                      }}
+                    >
+                      <div className="flex items-center justify-center gap-1 min-w-0">
+                        <span
+                          className={`text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider truncate ${
+                            isToday
+                              ? 'text-emerald-600 dark:text-emerald-400 font-bold'
+                              : holiday
+                              ? 'text-amber-600 dark:text-amber-400 font-bold'
+                              : isFriday
+                              ? 'text-slate-400 dark:text-slate-500'
+                              : 'text-slate-500 dark:text-slate-400'
+                          }`}
+                        >
+                          {zoomDays <= 1.5 ? d.dayLabel : d.dayShort}
+                        </span>
+                        {d.dayNumber === '1' && (
+                          <span className="hidden sm:inline text-[9px] font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                            {d.monthShort}
+                          </span>
+                        )}
+                      </div>
                       <span
-                        className={`text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider truncate ${
+                        className={`mt-0.5 inline-flex items-center justify-center font-bold text-xs sm:text-sm h-7 w-7 rounded-full ${
                           isToday
-                            ? 'text-emerald-600 dark:text-emerald-400 font-bold'
+                            ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-white shadow-xs ring-2 ring-emerald-500/25 dark:ring-emerald-400/30'
                             : holiday
-                            ? 'text-amber-600 dark:text-amber-400 font-bold'
+                            ? 'bg-amber-100 text-amber-850 dark:bg-amber-950/60 dark:text-amber-300 ring-1 ring-amber-500/40 font-bold'
                             : isFriday
-                            ? 'text-slate-400 dark:text-slate-500'
-                            : 'text-slate-500 dark:text-slate-400'
+                            ? 'text-slate-400 dark:text-slate-500 hover:bg-slate-200/50 dark:hover:bg-slate-800/40'
+                            : 'text-slate-800 dark:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800/60'
                         }`}
                       >
-                        {zoomDays <= 1.5 ? d.dayLabel : d.dayShort}
+                        {d.dayNumber}
                       </span>
-                      {d.dayNumber === '1' && (
-                        <span className="hidden sm:inline text-[9px] font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                          {d.monthShort}
-                        </span>
-                      )}
-                    </div>
-                    <span
-                      className={`mt-0.5 inline-flex items-center justify-center font-bold text-xs sm:text-sm h-7 w-7 rounded-full transition-all ${
-                        isToday
-                          ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-white shadow-xs ring-2 ring-emerald-500/25 dark:ring-emerald-400/30'
-                          : holiday
-                          ? 'bg-amber-100 text-amber-850 dark:bg-amber-950/60 dark:text-amber-300 ring-1 ring-amber-500/40 font-bold'
-                          : isFriday
-                          ? 'text-slate-400 dark:text-slate-500 hover:bg-slate-200/50 dark:hover:bg-slate-800/40'
-                          : 'text-slate-800 dark:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800/60'
-                      }`}
-                    >
-                      {d.dayNumber}
-                    </span>
 
-                    {/* All-Day / Status Pill under day number (Google Calendar Style) */}
-                    {holiday ? (
-                      <span
-                        title={`${holiday.name} - University Closed`}
-                        className="mt-1 inline-flex items-center justify-center px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-mono font-bold bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/35 truncate max-w-full leading-none select-none shadow-2xs"
-                      >
-                        {holiday.name}
-                      </span>
-                    ) : isFriday ? (
-                      <span className="mt-1 inline-flex items-center justify-center px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-mono text-slate-400 dark:text-slate-500 bg-slate-200/40 dark:bg-slate-800/30 truncate max-w-full leading-none select-none">
-                        Weekend
-                      </span>
-                    ) : null}
-                  </div>
-                );
-              })}
+                      {/* All-Day / Holiday Pill under day number */}
+                      {holiday ? (
+                        <span
+                          title={`${holiday.name} - University Closed`}
+                          className="mt-1 inline-flex items-center justify-center px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-mono font-bold bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/35 truncate max-w-full leading-none select-none shadow-2xs"
+                        >
+                          {holiday.name}
+                        </span>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
@@ -2065,7 +2094,6 @@ export function TimetableGrid({
         {/* Timetable Grid Container: Sideways scrollable + Draggable scrollbar + Pinch to zoom */}
         <div
           ref={matrixScrollRef}
-          onScroll={handleMatrixScroll}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUpOrCancel}
@@ -2139,7 +2167,7 @@ export function TimetableGrid({
                 <div
                   key={`timeline-${d.globalDayIndex}-${d.dayKey}-${d.formattedDate}`}
                   data-day-column="true"
-                  className={`relative h-[600px] ${isAnyCardExpandedInDay ? 'z-40' : 'z-10'} ${
+                  className={`relative h-[600px] timeline-hour-grid ${isAnyCardExpandedInDay ? 'z-40' : 'z-10'} ${
                     isWeekStart
                       ? 'border-l-2 border-l-slate-300 dark:border-l-slate-700'
                       : 'border-l border-slate-200 dark:border-slate-800/80'
@@ -2151,16 +2179,6 @@ export function TimetableGrid({
                     gridRow: 1,
                   }}
                 >
-                  {/* Background Hourly Grid Lines (Clean subtle solid calendar guidelines) */}
-                  <div className="absolute inset-0 grid grid-rows-10 pointer-events-none">
-                    {Array.from({ length: 10 }).map((_, hIdx) => (
-                      <div
-                        key={`hour-grid-${d.globalDayIndex}-${hIdx}`}
-                        className="border-b border-slate-200/90 dark:border-slate-800/85 w-full h-full"
-                      />
-                    ))}
-                  </div>
-
                   {/* Floating Event Blocks (Google Calendar Style) + Shared Free Time Highlights */}
                   <div className="absolute inset-0">
                     {/* Subtle holiday watermark for holidays without scheduled overrides */}
@@ -2267,7 +2285,11 @@ export function TimetableGrid({
                                 });
                               }
                             }}
-                            className={`absolute transition-all duration-300 ease-out select-none ${
+                            className={`absolute select-none ${
+                              isCardExpanded
+                                ? 'transition-all duration-200 ease-out'
+                                : 'transition-shadow duration-150'
+                            } ${
                               isCardExpanded
                                 ? 'z-[60] rounded-xl shadow-xl p-2.5 sm:p-3 ring-1 ring-emerald-500/30 cursor-default bg-white text-slate-900 border border-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:border-slate-800 overflow-y-auto'
                                 : `rounded-lg overflow-hidden flex flex-col justify-between p-1 sm:p-1.5 z-20 shadow-2xs opacity-85 hover:opacity-100 cursor-pointer hover:shadow-md hover:scale-[1.01] ${blockStyle}`
@@ -2424,7 +2446,11 @@ export function TimetableGrid({
                                 });
                               }
                             }}
-                            className={`absolute transition-all duration-300 ease-out select-none ${
+                            className={`absolute select-none ${
+                              isCardExpanded
+                                ? 'transition-all duration-200 ease-out'
+                                : 'transition-shadow duration-150'
+                            } ${
                               isCardExpanded
                                 ? `z-[60] rounded-xl shadow-xl p-2.5 sm:p-3 ring-1 ${isOnline ? 'ring-sky-500/30' : isExam ? 'ring-blue-500/30' : 'ring-emerald-500/30'} cursor-default bg-white text-slate-900 border border-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:border-slate-800 overflow-hidden`
                                 : `rounded-lg overflow-hidden flex flex-col justify-between p-1 sm:p-1.5 cursor-pointer group z-20 hover:z-25 hover:shadow-md ${overrideCardTheme}`
@@ -2647,7 +2673,11 @@ export function TimetableGrid({
                               });
                             }
                           }}
-                          className={`absolute transition-all duration-300 ease-out select-none ${
+                          className={`absolute select-none ${
+                              isCardExpanded
+                                ? 'transition-all duration-200 ease-out'
+                                : 'transition-shadow duration-150'
+                            } ${
                             isCardExpanded
                               ? 'z-[60] rounded-xl shadow-xl p-2.5 sm:p-3 ring-1 ring-emerald-500/30 cursor-default bg-white text-slate-900 border border-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:border-slate-800 overflow-y-auto'
                               : `rounded-lg overflow-hidden flex flex-col justify-between p-1 sm:p-1.5 cursor-pointer group z-20 hover:z-25 hover:shadow-md ${cardTheme}`

@@ -40,7 +40,7 @@ export function StickySyncBar({
       className="fixed bottom-3 left-3 right-3 z-40 mx-auto max-w-lg print:hidden sm:hidden"
       style={{ bottom: 'max(0.75rem, env(safe-area-inset-bottom, 0.75rem))' }}
     >
-      <div className="flex items-center justify-between gap-1.5 sm:gap-2 rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 px-2 sm:px-2.5 shadow-xl backdrop-blur-md dark:border-slate-800/90 dark:bg-slate-950/95">
+      <div className="flex items-center justify-between gap-1.5 sm:gap-2 rounded-2xl border border-slate-200/90 bg-white/[0.97] p-1.5 px-2 sm:px-2.5 shadow-xl dark:border-slate-800/90 dark:bg-slate-950/[0.97]">
         {/* Left: Merged Search & Compare Controller */}
         <div className="min-w-0 flex-1 flex items-center">
           <RoutineSwitcher

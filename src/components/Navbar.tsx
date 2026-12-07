@@ -73,7 +73,7 @@ export function Navbar({
   return (
     <header
       ref={headerRef}
-      className="sticky top-0 z-50 w-full border-b border-slate-200 bg-white/95 dark:border-slate-800 dark:bg-slate-950/95 backdrop-blur-md transition-colors print:hidden"
+      className="sticky top-0 z-50 w-full border-b border-slate-200 bg-white/[0.97] dark:border-slate-800 dark:bg-slate-950/[0.97] sm:bg-white/95 sm:dark:bg-slate-950/95 sm:backdrop-blur-md transition-colors print:hidden"
     >
       <div className="mx-auto flex max-w-7xl 2xl:max-w-[1600px] items-center justify-between px-3 py-2 sm:px-6 gap-2 sm:gap-4">
         {/* Left: Brand Identity */}

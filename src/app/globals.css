@@ -238,34 +238,37 @@ html.dark .scrollbar-thin::-webkit-scrollbar-thumb:hover {
   width: 100%;
   max-width: 100%;
   overflow-x: auto;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  touch-action: pan-x pan-y;
-  overscroll-behavior-x: contain;
-}
-
-/* Synchronized horizontal scroll container for sticky date header row */
-.calendar-header-scroll {
-  width: 100%;
-  max-width: 100%;
-  overflow-x: auto;
   overflow-y: hidden;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-x pan-y;
   overscroll-behavior-x: contain;
 }
 
-.calendar-header-scroll::-webkit-scrollbar {
-  display: none;
+/* Pure CSS hourly guidelines (replaces ~800 per-hour DOM nodes) */
+.timeline-hour-grid {
+  background-image: linear-gradient(
+    to bottom,
+    transparent 59px,
+    rgba(226, 232, 240, 0.9) 59px,
+    rgba(226, 232, 240, 0.9) 60px
+  );
+  background-size: 100% 60px;
+}
+
+.dark .timeline-hour-grid {
+  background-image: linear-gradient(
+    to bottom,
+    transparent 59px,
+    rgba(30, 41, 59, 0.85) 59px,
+    rgba(30, 41, 59, 0.85) 60px
+  );
 }
 
 /* Mouse grab-to-scroll interaction for timetable grid */
 .calendar-matrix-scroll.is-dragging,
 .calendar-matrix-scroll.is-dragging *,
-.calendar-header-scroll.is-dragging,
-.calendar-header-scroll.is-dragging * {
+.calendar-header-bar.is-dragging,
+.calendar-header-bar.is-dragging * {
   cursor: grabbing !important;
   user-select: none !important;
 }
@@ -323,7 +326,7 @@ html.dark .scrollbar-thin::-webkit-scrollbar-thumb:hover {
 }
 
 /* Responsive Timeline Grid Layout (Google / Notion Calendar Style) */
-.calendar-header-scroll,
+.calendar-header-bar,
 .calendar-matrix-scroll,
 .timeline-grid-layout,
 .matrix-grid-layout {
@@ -437,7 +440,7 @@ html.dark .scrollbar-thin::-webkit-scrollbar-thumb:hover {
   :root {
     --navbar-height: 61px;
   }
-  .calendar-header-scroll,
+  .calendar-header-bar,
   .calendar-matrix-scroll,
   .timeline-grid-layout,
   .matrix-grid-layout {
@@ -457,7 +460,7 @@ html.dark .scrollbar-thin::-webkit-scrollbar-thumb:hover {
     color: #0f172a !important;
     padding: 0 !important;
   }
-  .calendar-header-scroll,
+  .calendar-header-bar,
   .calendar-matrix-scroll {
     --col-time: 68px;
     --col-day: 1fr;
