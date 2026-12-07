@@ -313,8 +313,8 @@ export function TimetableGrid({
   const getCardExpansionStyle = useCallback(
     (cardElement: HTMLElement, hasNotice?: boolean) => {
       const container = matrixScrollRef.current;
-      const topStripCol = cardElement.closest('[data-top-strip-col="true"]') as HTMLElement | null;
-      const dayColumn = topStripCol
+      const eveningStripCol = cardElement.closest('[data-evening-strip-col="true"]') as HTMLElement | null;
+      const dayColumn = eveningStripCol
         || (cardElement.closest('[data-day-column="true"]') as HTMLElement)
         || (cardElement.offsetParent as HTMLElement)
         || cardElement.parentElement;
@@ -367,22 +367,22 @@ export function TimetableGrid({
         idealRight += shiftX;
       }
 
-      if (topStripCol) {
-        idealTop = cardRect.top;
-        idealBottom = idealTop + targetHeight;
+      if (eveningStripCol) {
+        idealBottom = cardRect.bottom;
+        idealTop = idealBottom - targetHeight;
 
         const boundsTop = container ? container.getBoundingClientRect().top + 4 : 12;
         const boundsBottom = container
           ? container.getBoundingClientRect().bottom - 4
           : (typeof window !== 'undefined' ? window.innerHeight - 12 : 700);
 
-        if (idealBottom > boundsBottom) {
-          const shiftY = boundsBottom - idealBottom;
+        if (idealTop < boundsTop) {
+          const shiftY = boundsTop - idealTop;
           idealTop += shiftY;
           idealBottom += shiftY;
         }
-        if (idealTop < boundsTop) {
-          const shiftY = boundsTop - idealTop;
+        if (idealBottom > boundsBottom) {
+          const shiftY = boundsBottom - idealBottom;
           idealTop += shiftY;
           idealBottom += shiftY;
         }
@@ -1350,7 +1350,6 @@ export function TimetableGrid({
       (d) => (continuousDayEventsMap[d.globalDayIndex]?.offGridOverrides.length || 0) > 0
     );
   }, [continuousDays, continuousDayEventsMap]);
-  const timelineGridRow = hasAnyOffGridOverrides ? 3 : 2;
 
   // Google Calendar style current time bar metrics
   const isClassHours = currentDhakaTime.totalMinutes >= 480 && currentDhakaTime.totalMinutes <= 1080;
@@ -1898,7 +1897,7 @@ export function TimetableGrid({
             className="timeline-grid-layout relative print:min-w-0"
             style={{
               gridTemplateColumns: `var(--col-time) repeat(${continuousDays.length}, calc((100cqw - var(--col-time)) / ${zoomDays}))`,
-              gridTemplateRows: hasAnyOffGridOverrides ? 'auto auto 600px' : 'auto 600px',
+              gridTemplateRows: hasAnyOffGridOverrides ? 'auto 600px auto' : 'auto 600px',
               width: `calc(var(--col-time) + ${continuousDays.length} * ((100cqw - var(--col-time)) / ${zoomDays}))`,
             }}
           >
@@ -1990,172 +1989,10 @@ export function TimetableGrid({
               );
             })}
 
-            {/* ROW 2 (optional): EVENING / OFF-GRID STRIP (Google Calendar all-day-style header strip) */}
-            {hasAnyOffGridOverrides && (
-              <>
-                <div
-                  className="sticky left-0 z-30 flex items-center justify-end pr-1 sm:pr-2 py-1 bg-slate-50 dark:bg-[#080d1a] border-b border-r border-slate-200 dark:border-slate-800 shadow-[2px_0_4px_-1px_rgba(0,0,0,0.06)] dark:shadow-[2px_0_4px_-1px_rgba(0,0,0,0.3)] select-none"
-                  style={{ gridColumn: 1, gridRow: 2 }}
-                >
-                  <span className="text-[8.5px] sm:text-[9.5px] font-mono font-medium uppercase tracking-tight text-slate-400 dark:text-slate-500 whitespace-nowrap">
-                    6 PM+
-                  </span>
-                </div>
-
-                {continuousDays.map((d, vIdx) => {
-                  const isToday = d.isToday;
-                  const isFriday = d.isFriday;
-                  const isWeekStart = d.isWeekStart;
-                  const holiday = getDepartmentHoliday(d.isoDate);
-                  const dayOffGridOverrides = continuousDayEventsMap[d.globalDayIndex]?.offGridOverrides || [];
-                  const isTopCardExpandedInDay = !!expandedCard && expandedCard.cardKey.startsWith(`offgrid-${d.globalDayIndex}-`);
-
-                  return (
-                    <div
-                      key={`top-strip-${d.globalDayIndex}-${d.dayKey}-${d.formattedDate}`}
-                      data-top-strip-col="true"
-                      className={`relative py-1 px-0.5 flex flex-col gap-1 min-h-[28px] border-b border-slate-200 dark:border-slate-800 ${
-                        isTopCardExpandedInDay ? 'z-50' : 'z-20'
-                      } ${
-                        isWeekStart
-                          ? 'border-l-2 border-l-slate-300 dark:border-l-slate-700'
-                          : 'border-l border-l-slate-200 dark:border-l-slate-800/80'
-                      } ${isToday ? 'bg-emerald-500/[0.015] dark:bg-emerald-500/[0.025]' : ''} ${
-                        isFriday ? 'bg-slate-100/30 dark:bg-slate-900/20' : ''
-                      } ${holiday ? 'bg-amber-500/[0.015] dark:bg-amber-500/[0.025]' : ''}`}
-                      style={{
-                        gridColumn: vIdx + 2,
-                        gridRow: 2,
-                      }}
-                    >
-                      {dayOffGridOverrides.map((ev) => {
-                        const cardKey = `offgrid-${d.globalDayIndex}-${ev.id}`;
-                        const isCardExpanded = expandedCard?.cardKey === cardKey;
-                        const evClean = ev.courseCode.split('(')[0].trim().toUpperCase();
-                        const matchedClass = classes.find((c) => c.courseCode.split('(')[0].trim().toUpperCase() === evClean);
-                        const resolvedTeacher = matchedClass?.teacherCode || '';
-                        const resolvedCourseTitle = matchedClass?.courseTitle || (ev.title ? `${ev.courseCode} - ${ev.title}` : ev.courseCode);
-                        const shortTitle = getCourseShortTitle(evClean, resolvedCourseTitle, false);
-
-                        const isOnline = ev.type === 'online';
-                        const isExam = ev.type === 'exam';
-                        const badgeLabel = ev.type === 'ct' ? 'CT' : isOnline ? 'ONLINE' : isExam ? 'EXAM' : ev.type === 'presentation' ? 'PRES' : (ev.type?.toUpperCase() || 'EVENT');
-                        const compactTime = ev.startTime ? formatTime12(ev.startTime).replace(':00 ', '').replace(' ', '') : '';
-
-                        const barTheme = isComparing
-                          ? 'border border-emerald-500/65 bg-emerald-100/80 text-emerald-950 hover:border-emerald-600 dark:border-emerald-600/75 dark:bg-emerald-900/50 dark:text-emerald-100 dark:hover:border-emerald-500 shadow-2xs'
-                          : isExam
-                          ? 'bg-blue-600 hover:bg-blue-500 text-white border border-blue-700/20 dark:border-blue-500/30 shadow-xs'
-                          : isOnline
-                          ? 'bg-sky-600 hover:bg-sky-500 text-white border border-sky-700/25 dark:border-sky-500/30 shadow-xs'
-                          : 'bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-700/20 dark:border-emerald-500/30 shadow-xs';
-
-                        const barBadgeClass = isComparing
-                          ? 'border border-emerald-500/50 bg-emerald-200/80 text-emerald-950 dark:bg-emerald-800/70 dark:border-emerald-600/80 dark:text-emerald-100'
-                          : isOnline
-                          ? 'bg-sky-400 text-sky-950 border border-sky-500/60'
-                          : 'bg-amber-400 text-amber-950 border border-amber-500/60';
-
-                        const classItem: RoutineClass = {
-                          id: ev.id,
-                          batch: section?.batch || '',
-                          section: section?.sectionLetter || '',
-                          sectionId: ev.sectionId || section?.id || '',
-                          courseCode: ev.courseCode,
-                          courseTitle: resolvedCourseTitle,
-                          teacherCode: resolvedTeacher,
-                          room: ev.room || 'Online',
-                          dayOfWeek: d.dayKey as DayOfWeek,
-                          startTime: ev.startTime || '19:00',
-                          endTime: ev.endTime || '20:00',
-                          type: 'Theory',
-                        };
-                        const dayLabel = `${d.dayLabel || d.dayShort}, ${d.monthShort} ${d.dayNumber}`;
-
-                        return (
-                          <React.Fragment key={cardKey}>
-                            <div
-                              title={!isCardExpanded ? (ev.description || ev.title) : undefined}
-                              onClick={(e) => {
-                                if (hasDraggedRef.current || dragJustEndedRef.current) return;
-                                e.stopPropagation();
-                                if (isCardExpanded) {
-                                  setExpandedCard(null);
-                                } else {
-                                  const expansionStyle = getCardExpansionStyle(e.currentTarget, !!ev.description);
-                                  setExpandedCard({
-                                    cardKey,
-                                    classItem,
-                                    isBlockMode: false,
-                                    dayLabel,
-                                    override: ev,
-                                    style: expansionStyle,
-                                  });
-                                }
-                              }}
-                              className={`min-h-[24px] sm:h-[24px] rounded-md px-1 sm:px-1.5 py-0.5 sm:py-0 flex flex-col sm:flex-row items-start sm:items-center justify-center sm:justify-between gap-0.5 sm:gap-1 cursor-pointer select-none transition-colors overflow-hidden ${barTheme} ${
-                                isCardExpanded ? 'opacity-0 pointer-events-none' : ''
-                              }`}
-                            >
-                              <div className="flex items-center gap-1 min-w-0 w-full sm:w-auto">
-                                <span className={`hidden sm:inline-block shrink-0 rounded px-1 py-0.2 text-[8px] font-mono font-bold uppercase leading-none ${barBadgeClass}`}>
-                                  {badgeLabel}
-                                </span>
-                                <span className="font-ui font-semibold text-[9.5px] sm:text-[11px] leading-[1.15] sm:leading-normal tracking-tight line-clamp-2 sm:truncate">
-                                  {shortTitle}
-                                </span>
-                              </div>
-                              {compactTime && (
-                                <span className="font-mono font-medium text-[8.5px] sm:text-[9.5px] opacity-85 sm:opacity-90 tabular-nums shrink-0 leading-none">
-                                  {compactTime}
-                                </span>
-                              )}
-                            </div>
-
-                            {isCardExpanded && (
-                              <div
-                                data-expanded-card="true"
-                                onClick={(e) => e.stopPropagation()}
-                                className={`absolute z-[60] rounded-xl shadow-xl p-2.5 sm:p-3 ring-1 ${
-                                  isOnline ? 'ring-sky-500/30' : isExam ? 'ring-blue-500/30' : 'ring-emerald-500/30'
-                                } bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 overflow-y-auto cursor-default select-none`}
-                                style={
-                                  expandedCard?.style
-                                    ? {
-                                        top: `${expandedCard.style.top}px`,
-                                        left: `${expandedCard.style.left}px`,
-                                        width: `${expandedCard.style.width}px`,
-                                        height: `${expandedCard.style.height}px`,
-                                        maxHeight: '360px',
-                                      }
-                                    : {
-                                        top: '2px',
-                                        left: '2px',
-                                        width: '240px',
-                                        maxHeight: '360px',
-                                      }
-                                }
-                              >
-                                {renderExpandedCardBody({
-                                  item: classItem,
-                                  override: ev,
-                                  dayLabel,
-                                })}
-                              </div>
-                            )}
-                          </React.Fragment>
-                        );
-                      })}
-                    </div>
-                  );
-                })}
-              </>
-            )}
-
-            {/* TIMELINE ROW: TIME Y-AXIS LABELS (Col 1 - Topest Element Above Scrolling Cards) */}
+            {/* ROW 2: TIMELINE - TIME Y-AXIS LABELS (Col 1 - Topest Element Above Scrolling Cards) */}
             <div
               className="sticky left-0 z-30 relative h-[600px] bg-slate-50 dark:bg-[#080d1a] border-r border-slate-200/80 dark:border-slate-800/80 shadow-[2px_0_6px_-2px_rgba(0,0,0,0.08)] dark:shadow-[2px_0_6px_-2px_rgba(0,0,0,0.4)]"
-              style={{ gridColumn: 1, gridRow: timelineGridRow }}
+              style={{ gridColumn: 1, gridRow: 2 }}
             >
               {HOURLY_MARKS.map((mark, mIdx) => {
                 const isFirst = mIdx === 0;
@@ -2165,7 +2002,13 @@ export function TimetableGrid({
                   <div
                     key={`time-lbl-${mark.hour}`}
                     className={`absolute right-0 pr-1 sm:pr-2 select-none pointer-events-none ${
-                      isFirst ? 'top-1 translate-y-0' : isLast ? '-bottom-1 translate-y-0' : '-translate-y-1/2'
+                      isFirst
+                        ? 'top-1 translate-y-0'
+                        : isLast
+                        ? hasAnyOffGridOverrides
+                          ? 'bottom-0.5 translate-y-0'
+                          : '-bottom-1 translate-y-0'
+                        : '-translate-y-1/2'
                     }`}
                     style={isFirst || isLast ? undefined : { top: `${mark.topPercent}%` }}
                   >
@@ -2177,7 +2020,7 @@ export function TimetableGrid({
               })}
             </div>
 
-            {/* TIMELINE ROW: DAY TIMELINE COLUMNS (Cols 2 to continuousDays.length + 1) */}
+            {/* ROW 2: DAY TIMELINE COLUMNS (Cols 2 to continuousDays.length + 1) */}
             {continuousDays.map((d, vIdx) => {
               const isToday = d.isToday;
               const isFriday = d.isFriday;
@@ -2205,7 +2048,7 @@ export function TimetableGrid({
                   } ${holiday ? 'bg-amber-500/[0.015] dark:bg-amber-500/[0.025]' : ''}`}
                   style={{
                     gridColumn: vIdx + 2,
-                    gridRow: timelineGridRow,
+                    gridRow: 2,
                   }}
                 >
                   {/* Background Hourly Grid Lines (Clean subtle solid calendar guidelines) */}
@@ -2915,6 +2758,168 @@ export function TimetableGrid({
                 </div>
               );
             })}
+
+            {/* ROW 3 (optional): EVENING / OFF-GRID STRIP AT BOTTOM OF GRID */}
+            {hasAnyOffGridOverrides && (
+              <>
+                <div
+                  className="sticky left-0 z-30 flex items-center justify-end pr-1 sm:pr-2 py-1 bg-slate-50 dark:bg-[#080d1a] border-t border-b border-r border-slate-200 dark:border-slate-800 shadow-[2px_0_4px_-1px_rgba(0,0,0,0.06)] dark:shadow-[2px_0_4px_-1px_rgba(0,0,0,0.3)] select-none"
+                  style={{ gridColumn: 1, gridRow: 3 }}
+                >
+                  <span className="text-[8.5px] sm:text-[9.5px] font-mono font-medium uppercase tracking-tight text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                    6 PM+
+                  </span>
+                </div>
+
+                {continuousDays.map((d, vIdx) => {
+                  const isToday = d.isToday;
+                  const isFriday = d.isFriday;
+                  const isWeekStart = d.isWeekStart;
+                  const holiday = getDepartmentHoliday(d.isoDate);
+                  const dayOffGridOverrides = continuousDayEventsMap[d.globalDayIndex]?.offGridOverrides || [];
+                  const isEveningCardExpandedInDay = !!expandedCard && expandedCard.cardKey.startsWith(`offgrid-${d.globalDayIndex}-`);
+
+                  return (
+                    <div
+                      key={`evening-strip-${d.globalDayIndex}-${d.dayKey}-${d.formattedDate}`}
+                      data-evening-strip-col="true"
+                      className={`relative py-1 px-0.5 flex flex-col gap-1 min-h-[28px] border-b border-slate-200 dark:border-slate-800 ${
+                        isEveningCardExpandedInDay ? 'z-50' : 'z-20'
+                      } ${
+                        isWeekStart
+                          ? 'border-l-2 border-l-slate-300 dark:border-l-slate-700'
+                          : 'border-l border-l-slate-200 dark:border-l-slate-800/80'
+                      } ${isToday ? 'bg-emerald-500/[0.015] dark:bg-emerald-500/[0.025]' : ''} ${
+                        isFriday ? 'bg-slate-100/30 dark:bg-slate-900/20' : ''
+                      } ${holiday ? 'bg-amber-500/[0.015] dark:bg-amber-500/[0.025]' : ''}`}
+                      style={{
+                        gridColumn: vIdx + 2,
+                        gridRow: 3,
+                      }}
+                    >
+                      {dayOffGridOverrides.map((ev) => {
+                        const cardKey = `offgrid-${d.globalDayIndex}-${ev.id}`;
+                        const isCardExpanded = expandedCard?.cardKey === cardKey;
+                        const evClean = ev.courseCode.split('(')[0].trim().toUpperCase();
+                        const matchedClass = classes.find((c) => c.courseCode.split('(')[0].trim().toUpperCase() === evClean);
+                        const resolvedTeacher = matchedClass?.teacherCode || '';
+                        const resolvedCourseTitle = matchedClass?.courseTitle || (ev.title ? `${ev.courseCode} - ${ev.title}` : ev.courseCode);
+                        const shortTitle = getCourseShortTitle(evClean, resolvedCourseTitle, false);
+
+                        const isOnline = ev.type === 'online';
+                        const isExam = ev.type === 'exam';
+                        const badgeLabel = ev.type === 'ct' ? 'CT' : isOnline ? 'ONLINE' : isExam ? 'EXAM' : ev.type === 'presentation' ? 'PRES' : (ev.type?.toUpperCase() || 'EVENT');
+                        const compactTime = ev.startTime ? formatTime12(ev.startTime).replace(':00 ', '').replace(' ', '') : '';
+
+                        const barTheme = isComparing
+                          ? 'border border-emerald-500/65 bg-emerald-100/80 text-emerald-950 hover:border-emerald-600 dark:border-emerald-600/75 dark:bg-emerald-900/50 dark:text-emerald-100 dark:hover:border-emerald-500 shadow-2xs'
+                          : isExam
+                          ? 'bg-blue-600 hover:bg-blue-500 text-white border border-blue-700/20 dark:border-blue-500/30 shadow-xs'
+                          : isOnline
+                          ? 'bg-sky-600 hover:bg-sky-500 text-white border border-sky-700/25 dark:border-sky-500/30 shadow-xs'
+                          : 'bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-700/20 dark:border-emerald-500/30 shadow-xs';
+
+                        const barBadgeClass = isComparing
+                          ? 'border border-emerald-500/50 bg-emerald-200/80 text-emerald-950 dark:bg-emerald-800/70 dark:border-emerald-600/80 dark:text-emerald-100'
+                          : isOnline
+                          ? 'bg-sky-400 text-sky-950 border border-sky-500/60'
+                          : 'bg-amber-400 text-amber-950 border border-amber-500/60';
+
+                        const classItem: RoutineClass = {
+                          id: ev.id,
+                          batch: section?.batch || '',
+                          section: section?.sectionLetter || '',
+                          sectionId: ev.sectionId || section?.id || '',
+                          courseCode: ev.courseCode,
+                          courseTitle: resolvedCourseTitle,
+                          teacherCode: resolvedTeacher,
+                          room: ev.room || 'Online',
+                          dayOfWeek: d.dayKey as DayOfWeek,
+                          startTime: ev.startTime || '19:00',
+                          endTime: ev.endTime || '20:00',
+                          type: 'Theory',
+                        };
+                        const dayLabel = `${d.dayLabel || d.dayShort}, ${d.monthShort} ${d.dayNumber}`;
+
+                        return (
+                          <React.Fragment key={cardKey}>
+                            <div
+                              title={!isCardExpanded ? (ev.description || ev.title) : undefined}
+                              onClick={(e) => {
+                                if (hasDraggedRef.current || dragJustEndedRef.current) return;
+                                e.stopPropagation();
+                                if (isCardExpanded) {
+                                  setExpandedCard(null);
+                                } else {
+                                  const expansionStyle = getCardExpansionStyle(e.currentTarget, !!ev.description);
+                                  setExpandedCard({
+                                    cardKey,
+                                    classItem,
+                                    isBlockMode: false,
+                                    dayLabel,
+                                    override: ev,
+                                    style: expansionStyle,
+                                  });
+                                }
+                              }}
+                              className={`min-h-[24px] sm:h-[24px] rounded-md px-1 sm:px-1.5 py-0.5 sm:py-0 flex flex-col sm:flex-row items-start sm:items-center justify-center sm:justify-between gap-0.5 sm:gap-1 cursor-pointer select-none transition-colors overflow-hidden ${barTheme} ${
+                                isCardExpanded ? 'opacity-0 pointer-events-none' : ''
+                              }`}
+                            >
+                              <div className="flex items-center gap-1 min-w-0 w-full sm:w-auto">
+                                <span className={`hidden sm:inline-block shrink-0 rounded px-1 py-0.2 text-[8px] font-mono font-bold uppercase leading-none ${barBadgeClass}`}>
+                                  {badgeLabel}
+                                </span>
+                                <span className="font-ui font-semibold text-[9.5px] sm:text-[11px] leading-[1.15] sm:leading-normal tracking-tight line-clamp-2 sm:truncate">
+                                  {shortTitle}
+                                </span>
+                              </div>
+                              {compactTime && (
+                                <span className="font-mono font-medium text-[8.5px] sm:text-[9.5px] opacity-85 sm:opacity-90 tabular-nums shrink-0 leading-none">
+                                  {compactTime}
+                                </span>
+                              )}
+                            </div>
+
+                            {isCardExpanded && (
+                              <div
+                                data-expanded-card="true"
+                                onClick={(e) => e.stopPropagation()}
+                                className={`absolute z-[60] rounded-xl shadow-xl p-2.5 sm:p-3 ring-1 ${
+                                  isOnline ? 'ring-sky-500/30' : isExam ? 'ring-blue-500/30' : 'ring-emerald-500/30'
+                                } bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 overflow-y-auto cursor-default select-none`}
+                                style={
+                                  expandedCard?.style
+                                    ? {
+                                        top: `${expandedCard.style.top}px`,
+                                        left: `${expandedCard.style.left}px`,
+                                        width: `${expandedCard.style.width}px`,
+                                        height: `${expandedCard.style.height}px`,
+                                        maxHeight: '360px',
+                                      }
+                                    : {
+                                        bottom: '2px',
+                                        left: '2px',
+                                        width: '240px',
+                                        maxHeight: '360px',
+                                      }
+                                }
+                              >
+                                {renderExpandedCardBody({
+                                  item: classItem,
+                                  override: ev,
+                                  dayLabel,
+                                })}
+                              </div>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </>
+            )}
           </div>
         </div>
       </div>
