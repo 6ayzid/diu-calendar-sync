@@ -505,11 +505,11 @@
     "courseCode": "CSE328",
     "type": "quiz",
     "title": "Quiz 2",
-    "description": "Introduction to Data Science - IDS (CSE328) Quiz 2. Syllabus: Slides from Weeks 6, 8, and 9. Room KT-318(A).",
+    "description": "Introduction to Data Science - IDS (CSE328) Quiz 2. Syllabus: Slides from Weeks 6, 8, and Week 9 (KNN only). Room KT-318(A).",
     "room": "KT-318(A)",
     "status": "CONFIRMED",
     "createdAt": "2026-12-05T08:46:00Z",
-    "updatedAt": "2026-12-06T13:27:00Z"
+    "updatedAt": "2026-12-07T08:12:00Z"
   },
   {
     "id": "override-66_O-CSE326-cancel-20261208",
@@ -525,21 +525,6 @@
     "room": "KT-318(A)",
     "status": "CONFIRMED",
     "createdAt": "2026-12-06T13:42:00Z"
-  },
-  {
-    "id": "override-66_O-CSE328-online-20261208",
-    "sectionId": "66_O",
-    "date": "2026-12-08",
-    "dayOfWeek": "TUESDAY",
-    "startTime": "19:00",
-    "endTime": "20:30",
-    "courseCode": "CSE328",
-    "type": "online",
-    "title": "Online Class: Data Science",
-    "description": "Introduction to Data Science (CSE328) Online Class on Tuesday (08/12/2026) at 7:00 PM – 8:30 PM (moved from Friday 04/12/2026). Mandatory attendance. Notice from Yamina Islam (YI).",
-    "room": "Online",
-    "status": "CONFIRMED",
-    "createdAt": "2026-12-04T10:57:00Z"
   },
   {
     "id": "override-66_O-CSE316-20261210",
@@ -572,6 +557,22 @@
     "createdAt": "2026-12-03T09:31:00Z"
   },
   {
+    "id": "override-66_O-CSE328-online-20261211",
+    "sectionId": "66_O",
+    "date": "2026-12-11",
+    "dayOfWeek": "FRIDAY",
+    "startTime": "19:00",
+    "endTime": "20:30",
+    "courseCode": "CSE328",
+    "type": "online",
+    "title": "Online Class: Data Science",
+    "description": "Introduction to Data Science (CSE328) Online Class on Friday (11/12/2026) at 7:00 PM – 8:30 PM (moved from Tuesday 08/12/2026). Mandatory attendance. Notice from Yamina Islam (YI).",
+    "room": "Online",
+    "status": "CONFIRMED",
+    "createdAt": "2026-12-04T10:57:00Z",
+    "updatedAt": "2026-12-07T08:12:00Z"
+  },
+  {
     "id": "override-66_O-CSE328-20261212",
     "sectionId": "66_O",
     "date": "2026-12-12",
@@ -581,10 +582,11 @@
     "courseCode": "CSE328",
     "type": "quiz",
     "title": "Quiz 3",
-    "description": "Introduction to Data Science (CSE328) Quiz 3. Room KT-306. Notice by CR.",
+    "description": "Introduction to Data Science (CSE328) Quiz 3. Syllabus: Weeks 7, 9, and 10. Room KT-306. Notice by CR.",
     "room": "KT-306",
     "status": "CONFIRMED",
-    "createdAt": "2026-11-25T20:41:00Z"
+    "createdAt": "2026-11-25T20:41:00Z",
+    "updatedAt": "2026-12-07T08:12:00Z"
   },
   {
     "id": "override-66_O-CSE328-20261215",
