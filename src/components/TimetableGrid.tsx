@@ -1254,6 +1254,8 @@ export function TimetableGrid({
         const endH = Math.floor(endMin / 60);
         const endM = endMin % 60;
         const defaultEndTime = `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
+        const evClean = ev.courseCode.split('(')[0].trim().toUpperCase();
+        const matchedClass = classes.find((c) => c.courseCode.split('(')[0].trim().toUpperCase() === evClean);
 
         const rClass: RoutineClass = {
           id: ev.id,
@@ -1262,8 +1264,8 @@ export function TimetableGrid({
           sectionId: ev.sectionId,
           subSection: extractedSub,
           courseCode: ev.courseCode,
-          courseTitle: ev.title || ev.courseCode,
-          teacherCode: '',
+          courseTitle: matchedClass?.courseTitle || ev.title || ev.courseCode,
+          teacherCode: matchedClass?.teacherCode || '',
           room: ev.room || 'TBD',
           dayOfWeek: d.dayKey as DayOfWeek,
           startTime: ev.startTime!,
@@ -2075,20 +2077,18 @@ export function TimetableGrid({
                           const shortTitle = getCourseShortTitle(evClean, resolvedCourseTitle, false);
 
                           const isOnline = ev.type === 'online';
-                          const isQuizOrCt = ev.type === 'quiz' || ev.type === 'ct';
-                          const badgeLabel = ev.type === 'ct' ? 'CT' : isOnline ? 'ONLINE' : (ev.type?.toUpperCase() || 'EVENT');
+                          const isExam = ev.type === 'exam';
+                          const badgeLabel = ev.type === 'ct' ? 'CT' : isOnline ? 'ONLINE' : isExam ? 'MIDTERM' : (ev.type?.toUpperCase() || 'EVENT');
 
-                          const offGridTheme = isQuizOrCt || isOnline
-                            ? 'border border-sky-400/80 bg-sky-50 dark:border-sky-600/70 dark:bg-sky-950/90 text-sky-950 dark:text-sky-100 hover:border-sky-500 dark:hover:border-sky-500'
-                            : 'border border-amber-400/80 bg-amber-50 dark:border-amber-600/70 dark:bg-amber-950/90 text-amber-950 dark:text-amber-100 hover:border-amber-500 dark:hover:border-amber-500';
+                          const offGridTheme = isExam
+                            ? 'bg-blue-600 hover:bg-blue-500 text-white dark:bg-blue-600 dark:hover:bg-blue-500 dark:text-white border border-blue-700/20 dark:border-blue-500/30 shadow-xs'
+                            : isOnline
+                            ? 'bg-sky-600 hover:bg-sky-500 text-white dark:bg-sky-600 dark:hover:bg-sky-500 dark:text-white border border-sky-700/25 dark:border-sky-500/30 shadow-xs'
+                            : 'bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-600 dark:hover:bg-emerald-500 dark:text-white border border-emerald-700/20 dark:border-emerald-500/30 shadow-xs';
 
-                          const offGridBadgeClass = isQuizOrCt || isOnline
-                            ? 'bg-sky-400 text-sky-950'
-                            : 'bg-amber-400 text-amber-950';
-
-                          const offGridFooterBorder = isQuizOrCt || isOnline
-                            ? 'border-sky-200/70 dark:border-sky-800/70 text-sky-800 dark:text-sky-300'
-                            : 'border-amber-200/70 dark:border-amber-800/70 text-amber-800 dark:text-amber-300';
+                          const offGridBadgeClass = isOnline
+                            ? 'bg-sky-400 text-sky-950 border border-sky-500/60'
+                            : 'bg-amber-400 text-amber-950 border border-amber-500/60';
 
                           const classItem: RoutineClass = {
                             id: ev.id,
@@ -2106,8 +2106,8 @@ export function TimetableGrid({
                           };
                           const dayLabel = `${d.dayLabel || d.dayShort}, ${d.monthShort} ${d.dayNumber}`;
 
-                          const offGridCardHeight = 56;
-                          const bottomOffset = 4 + (dayOffGridOverrides.length - 1 - evIdx) * (offGridCardHeight + 4);
+                          const offGridCardHeight = 64;
+                          const bottomOffset = 2 + (dayOffGridOverrides.length - 1 - evIdx) * (offGridCardHeight + 4);
                           const unexpandedTop = 600 - bottomOffset - offGridCardHeight;
 
                           return (
@@ -2117,6 +2117,7 @@ export function TimetableGrid({
                               title={!isCardExpanded ? (ev.description || ev.title) : undefined}
                               onClick={(e) => {
                                 if (hasDraggedRef.current || dragJustEndedRef.current) return;
+                                if ((e.target as HTMLElement).closest('button')) return;
                                 e.stopPropagation();
                                 if (isCardExpanded) {
                                   setExpandedCard(null);
@@ -2134,8 +2135,8 @@ export function TimetableGrid({
                               }}
                               className={`absolute transition-all duration-300 ease-out select-none ${
                                 isCardExpanded
-                                  ? `z-[60] rounded-xl shadow-xl p-2.5 sm:p-3 ring-1 ${isQuizOrCt || isOnline ? 'ring-sky-500/40' : 'ring-amber-500/40'} bg-white/98 dark:bg-slate-900/98 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 overflow-y-auto cursor-default`
-                                  : `rounded-xl p-1.5 sm:p-2 shadow-2xs flex flex-col justify-between cursor-pointer group z-20 hover:z-25 hover:shadow-sm overflow-hidden ${offGridTheme}`
+                                  ? `z-[60] rounded-xl shadow-xl p-2.5 sm:p-3 ring-1 ${isOnline ? 'ring-sky-500/30' : isExam ? 'ring-blue-500/30' : 'ring-emerald-500/30'} bg-white/98 dark:bg-slate-900/98 text-slate-900 dark:text-slate-100 border border-slate-200/90 dark:border-slate-800/90 overflow-y-auto cursor-default`
+                                  : `rounded-lg p-1 sm:p-1.5 flex flex-col justify-between cursor-pointer group z-20 hover:z-25 hover:shadow-md overflow-hidden ${offGridTheme}`
                               }`}
                               style={
                                 isCardExpanded && expandedCard?.style
@@ -2164,39 +2165,51 @@ export function TimetableGrid({
                                 <>
                                   <div className="space-y-0.5 min-w-0 relative z-10">
                                     <div className="flex items-center justify-between gap-1 min-w-0">
-                                      <span className={`text-[8.5px] font-mono font-bold uppercase px-1 py-0.2 rounded shrink-0 leading-none ${offGridBadgeClass}`}>
+                                      <span className={`text-[8.5px] font-mono font-bold uppercase px-1 py-0.2 rounded shrink-0 leading-none shadow-2xs ${offGridBadgeClass}`}>
                                         {badgeLabel}
                                       </span>
-                                      {resolvedTeacher && (
-                                        <span className="hidden sm:inline-block text-[9px] font-mono font-medium opacity-70 shrink-0 leading-none">
-                                          {resolvedTeacher}
+                                      {ev.startTime && (
+                                        <span className="text-[9px] sm:text-[9.5px] font-mono font-medium text-white/85 tabular-nums shrink-0 leading-none">
+                                          {formatTime12(ev.startTime)}
                                         </span>
                                       )}
                                     </div>
-                                    <div className="font-ui font-semibold text-[11px] sm:text-xs tracking-tight leading-[1.2] truncate">
+                                    <div className="font-ui font-semibold tracking-tight text-[11px] sm:text-xs leading-[1.25] truncate text-white">
                                       {shortTitle}
                                     </div>
                                   </div>
-                                  <div className={`mt-auto pt-0.5 border-t flex items-center justify-between gap-1 leading-none min-w-0 relative z-10 ${offGridFooterBorder}`}>
+                                  <div className="mt-auto pt-0.5 border-t border-white/15 flex items-center justify-between gap-1 leading-none text-white min-w-0 relative z-10">
                                     {(() => {
                                       const { prefix: roomPrefix, number: roomNumber } = parseRoomParts(ev.room);
                                       return (
-                                        <div className="flex items-baseline gap-x-1 font-mono leading-none min-w-0 truncate">
+                                        <div className="flex flex-wrap items-baseline gap-x-1 font-ui leading-none min-w-0">
                                           {roomPrefix && zoomDays <= 11 && (
-                                            <span className="text-[9px] opacity-70 tracking-tight shrink-0 select-none">
+                                            <span className="text-[9px] sm:text-[9.5px] font-normal opacity-70 tracking-tight shrink-0 select-none">
                                               {roomPrefix}
                                             </span>
                                           )}
-                                          <span className="text-[10px] tracking-tight truncate" title={ev.room}>
+                                          <span className="text-[10px] sm:text-[10.5px] font-normal tracking-tight truncate max-w-full" title={ev.room}>
                                             {roomNumber}
                                           </span>
                                         </div>
                                       );
                                     })()}
-                                    {ev.startTime && (
-                                      <span className="font-mono font-medium shrink-0 text-[9.5px] sm:text-[10px] opacity-90 tabular-nums">
-                                        {formatTime12(ev.startTime)}
-                                      </span>
+                                    {resolvedTeacher && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          const rect = e.currentTarget.getBoundingClientRect();
+                                          onOpenFacultyInfo?.(resolvedTeacher, {
+                                            x: Math.round(rect.left + rect.width / 2),
+                                            y: Math.round(rect.top + rect.height / 2),
+                                          });
+                                        }}
+                                        title={`Click to view info for ${resolvedTeacher}`}
+                                        className="hidden sm:inline-block shrink-0 rounded-md px-1.5 py-0.5 font-ui font-medium text-[9px] sm:text-[9.5px] leading-none border transition-all cursor-pointer bg-white/15 hover:bg-white/25 text-white/95 hover:text-white border-white/20 hover:border-white/30 active:scale-95"
+                                      >
+                                        {resolvedTeacher}
+                                      </button>
                                     )}
                                   </div>
                                 </>
@@ -2356,9 +2369,9 @@ export function TimetableGrid({
                       // 1.5. Render On-Grid Event Override Card (e.g. Daytime Quiz, Makeup, CT)
                       if (pe.override) {
                         const ev = pe.override;
-                        const isQuizOrCt = ev.type === 'quiz' || ev.type === 'ct';
                         const isOnline = ev.type === 'online';
-                        const badgeLabel = ev.type === 'ct' ? 'CT' : ev.type === 'online' ? 'ONLINE' : (ev.type?.toUpperCase() || 'QUIZ');
+                        const isExam = ev.type === 'exam';
+                        const badgeLabel = ev.type === 'ct' ? 'CT' : isOnline ? 'ONLINE' : isExam ? 'MIDTERM' : (ev.type?.toUpperCase() || 'QUIZ');
 
                         const isOverrideLiveNow =
                           isToday &&
@@ -2379,17 +2392,15 @@ export function TimetableGrid({
 
                         const overrideLineTopOffsetPx = (2 - 4 * (overrideLineTopPercent / 100)).toFixed(1);
 
-                        const overrideCardTheme = isQuizOrCt
-                          ? 'border border-sky-400/80 bg-sky-50/95 dark:border-sky-500/80 dark:bg-sky-950/85 text-sky-950 dark:text-sky-100 shadow-xs hover:border-sky-500 hover:shadow-md'
+                        const overrideCardTheme = isExam
+                          ? 'bg-blue-600 hover:bg-blue-500 text-white dark:bg-blue-600 dark:hover:bg-blue-500 dark:text-white border border-blue-700/20 dark:border-blue-500/30 shadow-xs'
                           : isOnline
-                          ? 'border border-indigo-400/80 bg-indigo-50/95 dark:border-indigo-500/80 dark:bg-indigo-950/85 text-indigo-950 dark:text-indigo-100 shadow-xs hover:border-indigo-500 hover:shadow-md'
-                          : 'border border-amber-400/80 bg-amber-50/95 dark:border-amber-500/80 dark:bg-amber-950/85 text-amber-950 dark:text-amber-100 shadow-xs hover:border-amber-500 hover:shadow-md';
+                          ? 'bg-sky-600 hover:bg-sky-500 text-white dark:bg-sky-600 dark:hover:bg-sky-500 dark:text-white border border-sky-700/25 dark:border-sky-500/30 shadow-xs'
+                          : 'bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-600 dark:hover:bg-emerald-500 dark:text-white border border-emerald-700/20 dark:border-emerald-500/30 shadow-xs';
 
-                        const badgeClass = isQuizOrCt
-                          ? 'bg-sky-400 text-sky-950'
-                          : isOnline
-                          ? 'bg-indigo-400 text-indigo-950'
-                          : 'bg-amber-400 text-amber-950';
+                        const badgeClass = isOnline
+                          ? 'bg-sky-400 text-sky-950 border border-sky-500/60'
+                          : 'bg-amber-400 text-amber-950 border border-amber-500/60';
 
                         const cardKey = `override-${d.globalDayIndex}-${ev.id}`;
                         const isCardExpanded = expandedCard?.cardKey === cardKey;
@@ -2400,6 +2411,7 @@ export function TimetableGrid({
                             data-expanded-card={isCardExpanded ? 'true' : undefined}
                             onClick={(e) => {
                               if (hasDraggedRef.current || dragJustEndedRef.current) return;
+                              if ((e.target as HTMLElement).closest('button')) return;
                               e.stopPropagation();
                               if (isCardExpanded) {
                                 setExpandedCard(null);
@@ -2423,8 +2435,8 @@ export function TimetableGrid({
                             }}
                             className={`absolute transition-all duration-300 ease-out select-none ${
                               isCardExpanded
-                                ? 'z-[60] rounded-xl shadow-xl p-2.5 sm:p-3 ring-1 ring-sky-500/40 backdrop-blur-md cursor-default bg-white/98 text-slate-900 border border-slate-200/90 dark:bg-slate-900/98 dark:text-slate-100 dark:border-slate-800/90 overflow-y-auto'
-                                : `rounded-xl overflow-hidden flex flex-col justify-between p-1.5 sm:p-2 cursor-pointer group z-20 hover:z-25 ${overrideCardTheme}`
+                                ? `z-[60] rounded-xl shadow-xl p-2.5 sm:p-3 ring-1 ${isOnline ? 'ring-sky-500/30' : isExam ? 'ring-blue-500/30' : 'ring-emerald-500/30'} cursor-default bg-white/98 text-slate-900 border border-slate-200/90 dark:bg-slate-900/98 dark:text-slate-100 dark:border-slate-800/90 overflow-y-auto`
+                                : `rounded-lg overflow-hidden flex flex-col justify-between p-1 sm:p-1.5 cursor-pointer group z-20 hover:z-25 hover:shadow-md ${overrideCardTheme}`
                             }`}
                             style={
                               isCardExpanded && expandedCard?.style
@@ -2494,7 +2506,7 @@ export function TimetableGrid({
                                 </div>
 
                                 {/* Bottom Row: Room Number & Teacher Button */}
-                                <div className="mt-auto pt-0.5 border-t border-black/15 dark:border-white/15 flex items-center justify-between gap-1 leading-none min-w-0 relative z-10">
+                                <div className="mt-auto pt-0.5 border-t border-white/15 flex items-center justify-between gap-1 leading-none text-white min-w-0 relative z-10">
                                   {(() => {
                                     const { prefix: roomPrefix, number: roomNumber } = parseRoomParts(ev.room || c.room);
                                     return (
@@ -2504,7 +2516,7 @@ export function TimetableGrid({
                                             {roomPrefix}
                                           </span>
                                         )}
-                                        <span className="text-[10px] sm:text-[10.5px] font-normal tracking-tight truncate max-w-full" title={c.room}>
+                                        <span className="text-[10px] sm:text-[10.5px] font-normal tracking-tight truncate max-w-full" title={ev.room || c.room}>
                                           {roomNumber}
                                         </span>
                                       </div>
@@ -2522,7 +2534,7 @@ export function TimetableGrid({
                                         });
                                       }}
                                       title={`Click to view info for ${c.teacherCode}`}
-                                      className="hidden sm:inline-block shrink-0 rounded-md px-1.5 py-0.5 font-ui font-medium text-[9px] sm:text-[9.5px] leading-none border transition-all cursor-pointer bg-white/15 hover:bg-white/25 text-white/90 hover:text-white border-white/20 active:scale-95"
+                                      className="hidden sm:inline-block shrink-0 rounded-md px-1.5 py-0.5 font-ui font-medium text-[9px] sm:text-[9.5px] leading-none border transition-all cursor-pointer bg-white/15 hover:bg-white/25 text-white/95 hover:text-white border-white/20 hover:border-white/30 active:scale-95"
                                     >
                                       {c.teacherCode}
                                     </button>
