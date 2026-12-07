@@ -582,11 +582,11 @@
     "courseCode": "CSE328",
     "type": "quiz",
     "title": "Quiz 3",
-    "description": "Introduction to Data Science (CSE328) Quiz 3. Syllabus: Weeks 7, 9, and 10. Room KT-306. Notice by CR.",
+    "description": "Introduction to Data Science (CSE328) Quiz 3. Syllabus: Weeks 7, 10, 11, and Week 9 (excluding KNN). Room KT-306. Notice by CR.",
     "room": "KT-306",
     "status": "CONFIRMED",
     "createdAt": "2026-11-25T20:41:00Z",
-    "updatedAt": "2026-12-07T08:12:00Z"
+    "updatedAt": "2026-12-07T09:35:00Z"
   },
   {
     "id": "override-66_O-CSE328-20261215",
