@@ -1,4 +1,4 @@
-const CACHE_NAME = 'diu-routine-shell-v5.1';
+const CACHE_NAME = 'diu-routine-shell-v5.2';
 const PRECACHE_URLS = [
   '/',
   '/docs',
@@ -98,9 +98,9 @@ self.addEventListener('fetch', (event) => {
           const cache = await caches.open(CACHE_NAME);
           const exactMatch = await cache.match(request);
           if (exactMatch) return exactMatch;
-          const ignoreSearchMatch = await cache.match(request, { ignoreSearch: true });
-          if (ignoreSearchMatch) return ignoreSearchMatch;
           if (request.mode === 'navigate') {
+            const ignoreSearchMatch = await cache.match(request, { ignoreSearch: true });
+            if (ignoreSearchMatch) return ignoreSearchMatch;
             const rootMatch = await cache.match('/');
             if (rootMatch) return rootMatch;
           }

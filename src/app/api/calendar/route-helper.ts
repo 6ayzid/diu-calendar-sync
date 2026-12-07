@@ -3,6 +3,7 @@ import { getScheduleWithMeta, getSection, getScheduleForFacultyWithMeta } from '
 import { buildCalendarFeed, serializeCalendarToIcs } from '@/lib/ical-builder';
 import { getFacultyByCode } from '@/data/faculty';
 import { getEventOverridesForSection } from '@/lib/event-overrides';
+import { splitSectionAndSubSection } from '@/data/sections';
 
 export async function handleCalendarFeedRequest(
   req: NextRequest,
@@ -19,20 +20,12 @@ export async function handleCalendarFeedRequest(
   // Strip trailing .ics extension if passed (e.g. 68_D.ics or 66_O-sub2.ics)
   const cleanId = rawSectionId.trim().replace(/\.ics$/i, '');
 
-  // Handle format like 68_D1 or 68-D1 where the last char is the subsection
-  let sectionId = cleanId.toUpperCase().replace('-', '_');
+  // Handle format like 68_D1, 68-D1, or 66_O_2 where the trailing digit is the subsection
+  const { sectionId, subSection: embeddedSub } = splitSectionAndSubSection(cleanId);
   let subSection: '1' | '2' | 'all' | null =
     rawSubSection === '1' || rawSubSection === '2' || rawSubSection === 'all'
       ? rawSubSection
-      : null;
-
-  const subMatch = sectionId.match(/^([0-9]+_[A-Za-z])([12])$/);
-  if (subMatch) {
-    sectionId = subMatch[1];
-    if (!subSection) {
-      subSection = subMatch[2] as '1' | '2';
-    }
-  }
+      : embeddedSub;
 
   // Validate section exists
   const sectionMeta = getSection(sectionId);

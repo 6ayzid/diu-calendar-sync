@@ -343,8 +343,9 @@ export function buildCalendarFeed(
       if (override.courseCode === 'ALL' || override.sectionId === 'ALL') continue;
 
       // Filter subsection-specific overrides when feed is scoped to subsection '1' or '2'
+      // Exam overrides always apply to the entire parent section regardless of lab subsection
       const overrideSub = extractSubSectionId(override, sectionLetter);
-      if (!faculty && (subSection === '1' || subSection === '2') && overrideSub && overrideSub !== subSection) {
+      if (override.type !== 'exam' && !faculty && (subSection === '1' || subSection === '2') && overrideSub && overrideSub !== subSection) {
         continue;
       }
 

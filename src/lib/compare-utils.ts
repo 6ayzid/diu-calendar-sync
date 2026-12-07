@@ -2,7 +2,7 @@ import { DayOfWeek, RoutineClass, ActiveRoutineTarget, FreeTimeSlot, SectionMeta
 import { timeToMinutes, formatTime12 } from './time-utils';
 import { TIMELINE_START_HOUR, TIMELINE_TOTAL_MINUTES } from './timeline-layout';
 import { getFacultyByCode } from '@/data/faculty';
-import { getSectionById } from '@/data/sections';
+import { getSectionById, splitSectionAndSubSection } from '@/data/sections';
 
 export const DAYS_ORDER: DayOfWeek[] = [
   'SATURDAY',
@@ -289,13 +289,23 @@ export function parseTargetParam(param: string | null | undefined): ActiveRoutin
     return { type: 'faculty', faculty: facultyHit };
   }
 
-  // Section with optional subsection e.g. "68_D", "68_D_1", or "68_D:1"
-  const secParts = raw.split(/[:_]/);
-  const secHit = getSectionById(raw) || (secParts.length >= 2 ? getSectionById(`${secParts[0]}_${secParts[1]}`) : null);
+  // Section with optional subsection e.g. "68_D", "68_D_1", "66_O2", "66-O2", or "68_D:1"
+  let sub: '1' | '2' | 'all' = 'all';
+  let candidate = raw;
+  if (raw.endsWith(':1') || raw.endsWith('-1')) {
+    sub = '1';
+    candidate = raw.slice(0, -2);
+  } else if (raw.endsWith(':2') || raw.endsWith('-2')) {
+    sub = '2';
+    candidate = raw.slice(0, -2);
+  }
+
+  const split = splitSectionAndSubSection(candidate);
+  const secHit = getSectionById(split.sectionId) || getSectionById(candidate);
   if (secHit) {
-    let sub: '1' | '2' | 'all' = 'all';
-    if (raw.endsWith(':1') || raw.endsWith('-1')) sub = '1';
-    if (raw.endsWith(':2') || raw.endsWith('-2')) sub = '2';
+    if (sub === 'all' && split.subSection) {
+      sub = split.subSection;
+    }
     return { type: 'section', section: secHit, subSection: sub };
   }
 

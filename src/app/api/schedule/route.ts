@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getScheduleWithMeta, getSection, getScheduleForFacultyWithMeta } from '@/lib/schedule';
+import { splitSectionAndSubSection } from '@/data/sections';
 
 function formatShortVersion(v?: string): string {
   if (!v) return 'v4.1';
@@ -32,13 +33,14 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const sectionId = (url.searchParams.get('section') || '68_D').toUpperCase();
-  const subSection = (url.searchParams.get('sub') || 'all') as '1' | '2' | 'all';
+  const rawSectionParam = url.searchParams.get('section') || '68_D';
+  const { sectionId, subSection: embeddedSub } = splitSectionAndSubSection(rawSectionParam);
+  const subSection = (url.searchParams.get('sub') || embeddedSub || 'all') as '1' | '2' | 'all';
 
   const sectionMeta = getSection(sectionId);
   if (!sectionMeta) {
     return NextResponse.json(
-      { success: false, error: `Section ${sectionId} not found` },
+      { success: false, error: `Section ${rawSectionParam.toUpperCase()} not found` },
       { status: 404 }
     );
   }

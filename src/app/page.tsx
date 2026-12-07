@@ -11,7 +11,8 @@ import { StickySyncBar } from '@/components/StickySyncBar';
 import { RoomFinderModal } from '@/components/RoomFinderModal';
 import { FacultyInfoModal } from '@/components/FacultyInfoModal';
 import { SectionInfoModal } from '@/components/SectionInfoModal';
-import { ALL_SECTIONS, getSectionById } from '@/data/sections';
+import { ALL_SECTIONS, getSectionById, splitSectionAndSubSection, normalizeParentSectionId } from '@/data/sections';
+import { buildFinalExamsForSection } from '@/data/final-exams-data';
 import { getFacultyByCode } from '@/data/faculty';
 import {
   DayOfWeek,
@@ -220,16 +221,14 @@ export default function Home() {
 
       // 2. If explicit section in URL, prioritize
       if (!resolvedTarget) {
-        const savedSub = (subToUse || localStorage.getItem('diu_routine_selected_subsection')) as
-          | '1'
-          | '2'
-          | 'all'
-          | null;
+        const localSavedSub = localStorage.getItem('diu_routine_selected_subsection');
+        const parsedUrlSec = secToUse ? splitSectionAndSubSection(secToUse) : null;
+        const rawSub = subToUse || parsedUrlSec?.subSection || localSavedSub;
         const validSub: '1' | '2' | 'all' =
-          savedSub === '1' || savedSub === '2' || savedSub === 'all' ? savedSub : 'all';
+          rawSub === '1' || rawSub === '2' || rawSub === 'all' ? rawSub : 'all';
 
         if (secToUse) {
-          const found = getSectionById(secToUse);
+          const found = getSectionById(parsedUrlSec?.sectionId || secToUse);
           if (found) {
             resolvedTarget = { type: 'section', section: found, subSection: validSub };
           }
@@ -252,9 +251,17 @@ export default function Home() {
         if (!resolvedTarget) {
           const localSec = localStorage.getItem('diu_routine_selected_section');
           if (localSec) {
-            const found = getSectionById(localSec);
+            const parsedLocalSec = splitSectionAndSubSection(localSec);
+            const found = getSectionById(parsedLocalSec.sectionId || localSec);
+            const fallbackSub: '1' | '2' | 'all' =
+              subToUse === '1' || subToUse === '2' || subToUse === 'all'
+                ? subToUse
+                : parsedLocalSec.subSection ||
+                  (localSavedSub === '1' || localSavedSub === '2' || localSavedSub === 'all'
+                    ? localSavedSub
+                    : 'all');
             if (found) {
-              resolvedTarget = { type: 'section', section: found, subSection: validSub };
+              resolvedTarget = { type: 'section', section: found, subSection: fallbackSub };
             }
           }
         }
@@ -333,8 +340,16 @@ export default function Home() {
   const handleSelectSection = (newSec: SectionMeta, subSection?: '1' | '2' | 'all') => {
     const finalSub = subSection || 'all';
     const newTarget: ActiveRoutineTarget = { type: 'section', section: newSec, subSection: finalSub };
+    const prevScheduleKey = activeTarget
+      ? activeTarget.type === 'faculty'
+        ? `faculty:${activeTarget.faculty.code.toUpperCase()}`
+        : `section:${activeTarget.section.id.toUpperCase()}:${activeTarget.subSection}`
+      : null;
+    const nextScheduleKey = `section:${newSec.id.toUpperCase()}:${finalSub}`;
     setActiveTarget(newTarget);
-    setLiveSchedule(null);
+    if (nextScheduleKey !== prevScheduleKey) {
+      setLiveSchedule(null);
+    }
     setHasSavedPreference(true);
 
     // If previously in compare mode and user selected a routine from normal search, exit compare mode
@@ -403,8 +418,16 @@ export default function Home() {
   // Save selected faculty to state, localStorage & URL
   const handleSelectFaculty = (newFaculty: FacultyMeta) => {
     const newTarget: ActiveRoutineTarget = { type: 'faculty', faculty: newFaculty };
+    const prevScheduleKey = activeTarget
+      ? activeTarget.type === 'faculty'
+        ? `faculty:${activeTarget.faculty.code.toUpperCase()}`
+        : `section:${activeTarget.section.id.toUpperCase()}:${activeTarget.subSection}`
+      : null;
+    const nextScheduleKey = `faculty:${newFaculty.code.toUpperCase()}`;
     setActiveTarget(newTarget);
-    setLiveSchedule(null);
+    if (nextScheduleKey !== prevScheduleKey) {
+      setLiveSchedule(null);
+    }
     setHasSavedPreference(true);
 
     // If previously in compare mode and user selected a routine from normal search, exit compare mode
@@ -565,17 +588,63 @@ export default function Home() {
     activeTargetRef.current = activeTarget;
   }, [activeTarget]);
 
-  // Dedicated effect to fetch active event overrides for the selected section or department
-  useEffect(() => {
-    let isCancelled = false;
-    const secId = activeTarget && activeTarget.type === 'section' ? activeTarget.section.id : 'ALL';
-    setEventOverrides([]);
+  const activeEventSectionId = useMemo(() => {
+    if (!isInitialized || !activeTarget) return null;
+    return activeTarget.type === 'section'
+      ? normalizeParentSectionId(activeTarget.section.id)
+      : 'ALL';
+  }, [isInitialized, activeTarget]);
 
-    fetch(`/api/events?section=${encodeURIComponent(secId)}`)
-      .then((res) => res.json())
+  const lastEventSectionIdRef = useRef<string | null>(null);
+
+  // Dedicated effect to fetch active event overrides for the selected parent section or department
+  useEffect(() => {
+    if (!activeEventSectionId) return;
+
+    let isCancelled = false;
+    const isSectionChanged = lastEventSectionIdRef.current !== activeEventSectionId;
+    lastEventSectionIdRef.current = activeEventSectionId;
+    const eventsCacheKey = `diu_cached_events_v2_${activeEventSectionId}`;
+
+    if (isSectionChanged) {
+      let hydratedFromCache = false;
+      try {
+        if (typeof window !== 'undefined') {
+          const cachedRaw = localStorage.getItem(eventsCacheKey);
+          if (cachedRaw) {
+            const parsed = JSON.parse(cachedRaw);
+            if (Array.isArray(parsed)) {
+              setEventOverrides(parsed);
+              hydratedFromCache = true;
+            }
+          }
+        }
+      } catch {
+        // Ignore parse errors
+      }
+      if (!hydratedFromCache) {
+        setEventOverrides([]);
+      }
+    }
+
+    fetch(
+      `/api/events?section=${encodeURIComponent(activeEventSectionId)}`,
+      reloadTrigger > 0 ? { cache: 'no-store' } : undefined
+    )
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
       .then((evData) => {
         if (!isCancelled && evData.success && Array.isArray(evData.events)) {
           setEventOverrides(evData.events);
+          try {
+            if (typeof window !== 'undefined') {
+              localStorage.setItem(eventsCacheKey, JSON.stringify(evData.events));
+            }
+          } catch {
+            // Ignore storage quota errors
+          }
         }
       })
       .catch((err) => {
@@ -585,7 +654,7 @@ export default function Home() {
     return () => {
       isCancelled = true;
     };
-  }, [activeTarget, reloadTrigger]);
+  }, [activeEventSectionId, reloadTrigger]);
 
   const lastReloadTriggerRef = useRef(reloadTrigger);
 
@@ -814,9 +883,40 @@ export default function Home() {
       // Ignore
     }
 
+    if (target.type === 'section') {
+      const parentSecId = normalizeParentSectionId(target.section.id);
+      const secEventsCacheKey = `diu_cached_events_v2_${parentSecId}`;
+      let hasCachedSecEvents = false;
+      try {
+        if (typeof window !== 'undefined') {
+          hasCachedSecEvents = Boolean(localStorage.getItem(secEventsCacheKey));
+        }
+      } catch {
+        // Ignore
+      }
+      if (!hasCachedSecEvents) {
+        fetch(`/api/events?section=${encodeURIComponent(parentSecId)}`)
+          .then((res) => (res.ok ? res.json() : null))
+          .then((evData) => {
+            if (!isCancelled && evData?.success && Array.isArray(evData.events)) {
+              try {
+                if (typeof window !== 'undefined') {
+                  localStorage.setItem(secEventsCacheKey, JSON.stringify(evData.events));
+                }
+              } catch {
+                // Ignore storage quota errors
+              }
+            }
+          })
+          .catch(() => {});
+      }
+    }
+
     if (cachedSecondary) {
       setSecondaryLiveSchedule(cachedSecondary.classes);
-      return;
+      return () => {
+        isCancelled = true;
+      };
     }
 
     const versionParam = `&v=${encodeURIComponent(routineVersion)}`;
@@ -869,6 +969,24 @@ export default function Home() {
     }
     return liveSchedule || [];
   }, [hasSavedPreference, activeTarget, liveSchedule]);
+
+  // Ensure Final Exams always render even during Compare Swap, loading, offline mode, or transient /api/events errors
+  const effectiveEventOverrides = useMemo(() => {
+    if (!activeEventSectionId || activeEventSectionId === 'ALL') {
+      return eventOverrides;
+    }
+    const localFinalExams = buildFinalExamsForSection(activeEventSectionId, currentSchedule);
+    if (localFinalExams.length === 0) {
+      return eventOverrides;
+    }
+    const serverFinalDates = new Set(
+      eventOverrides
+        .filter((ev) => ev.type === 'exam' && ev.id.startsWith('final-'))
+        .map((ev) => ev.date)
+    );
+    const missingFinals = localFinalExams.filter((ev) => !serverFinalDates.has(ev.date));
+    return missingFinals.length > 0 ? [...eventOverrides, ...missingFinals] : eventOverrides;
+  }, [activeEventSectionId, eventOverrides, currentSchedule]);
 
   // Secondary real schedule (never synthetic mock data)
   const secondarySchedule = useMemo(() => {
@@ -1118,7 +1236,7 @@ export default function Home() {
             subSection={selectedSubSection}
             activeTarget={activeTarget}
             classes={currentSchedule}
-            eventOverrides={eventOverrides}
+            eventOverrides={effectiveEventOverrides}
             compareState={compareState}
             secondaryClasses={secondarySchedule}
             sharedFreeSlotsMap={sharedFreeSlotsMap}

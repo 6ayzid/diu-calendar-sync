@@ -33,8 +33,38 @@ export const SECTION_LOOKUP: Map<string, SectionMeta> = new Map(
   ALL_SECTIONS.map((s) => [s.id.toUpperCase(), s])
 );
 
+export function splitSectionAndSubSection(id: string): {
+  sectionId: string;
+  subSection: '1' | '2' | null;
+} {
+  if (!id) return { sectionId: '', subSection: null };
+  const clean = id.trim().toUpperCase().replace(/-/g, '_');
+
+  const withUnderscore = clean.match(/^(\d{2,3}_[A-Z]+)_?([12])$/);
+  if (withUnderscore) {
+    return {
+      sectionId: withUnderscore[1],
+      subSection: withUnderscore[2] as '1' | '2',
+    };
+  }
+
+  const compact = clean.match(/^(\d{2,3})([A-Z])([12])?$/);
+  if (compact) {
+    return {
+      sectionId: `${compact[1]}_${compact[2]}`,
+      subSection: (compact[3] as '1' | '2') || null,
+    };
+  }
+
+  return { sectionId: clean, subSection: null };
+}
+
+export function normalizeParentSectionId(id: string): string {
+  return splitSectionAndSubSection(id).sectionId;
+}
+
 export function getSectionById(id: string): SectionMeta | undefined {
   if (!id) return undefined;
-  const normalized = id.replace('-', '_').toUpperCase();
+  const normalized = normalizeParentSectionId(id);
   return SECTION_LOOKUP.get(normalized);
 }

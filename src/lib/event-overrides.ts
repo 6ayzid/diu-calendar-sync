@@ -4,6 +4,7 @@ import { getRoutineGatewayUrl } from './gateway-config';
 import { robustFetch } from './robust-fetch';
 import { getMidtermExamsForSection, getAllBatchMidtermOverrides } from '@/data/midterm-exams';
 import { getFinalExamsForSection, getAllBatchFinalOverrides, FINAL_EXAM_PERIOD } from '@/data/final-exams';
+import { normalizeParentSectionId } from '@/data/sections';
 
 /**
  * Retrieves all active event overrides (Midterm/Final exams, quizzes, assignments, cancellations, makeup classes)
@@ -15,7 +16,7 @@ import { getFinalExamsForSection, getAllBatchFinalOverrides, FINAL_EXAM_PERIOD }
 export async function getEventOverridesForSection(
   sectionId: string
 ): Promise<ClassEventOverride[]> {
-  const normalizedSection = sectionId.toUpperCase().replace('-', '_');
+  const normalizedSection = normalizeParentSectionId(sectionId);
   const batchNumber = normalizedSection.split('_')[0];
   const midtermExams = getMidtermExamsForSection(normalizedSection);
   const finalExams = getFinalExamsForSection(normalizedSection);

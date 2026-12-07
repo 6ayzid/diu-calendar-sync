@@ -30,7 +30,7 @@ import { VersionBadge } from './VersionBadge';
 import { ClassEventOverride } from '@/types/events';
 import { getDepartmentHoliday } from '@/data/holidays';
 import { isMidtermExamPeriod } from '@/data/midterm-exams';
-import { isFinalExamPeriod } from '@/data/final-exams';
+import { isFinalExamPeriod } from '@/data/final-exams-data';
 
 interface TimetableGridProps {
   section?: SectionMeta | null;
@@ -971,7 +971,7 @@ export function TimetableGrid({
 
   const upcomingDays = useMemo(() => {
     void currentDhakaTime.minuteInt;
-    return getUpcomingDays(14);
+    return getUpcomingDays(21);
   }, [currentDhakaTime.minuteInt]);
 
 
@@ -1226,7 +1226,9 @@ export function TimetableGrid({
       });
 
       // Filter by subsection if active (works universally across all batches and section letters)
+      // Exam overrides always apply to the entire parent section regardless of lab subsection
       const filteredDayOverrides = activeDayOverrides.filter((ev) => {
+        if (ev.type === 'exam') return true;
         if (!subSection || subSection === 'all') return true;
         const evSub = extractSubSectionId(ev, section?.sectionLetter);
         if (evSub && evSub !== subSection) return false;
@@ -1275,7 +1277,7 @@ export function TimetableGrid({
       // Create synthetic RoutineClass objects for on-grid overrides so they can be positioned on the grid
       const syntheticHighClasses: { routineClass: RoutineClass; override: ClassEventOverride }[] = onGridOverrides.map((ev) => {
         const isLab = ev.courseCode.toLowerCase().includes('lab') || ev.title.toLowerCase().includes('lab');
-        const extractedSub = extractSubSectionId(ev, section?.sectionLetter);
+        const extractedSub = ev.type === 'exam' ? null : extractSubSectionId(ev, section?.sectionLetter);
         const startMin = timeToMinutes(ev.startTime!);
         const endMin = ev.endTime ? timeToMinutes(ev.endTime) : startMin + 90;
         const endH = Math.floor(endMin / 60);
@@ -2521,10 +2523,12 @@ export function TimetableGrid({
                         const evClean = (ev.courseCode || '').split('(')[0].trim().toUpperCase();
                         if (cClean !== evClean) return false;
                         if (ev.startTime && c.startTime && ev.startTime !== c.startTime) return false;
-                        const evSub = extractSubSectionId(ev, section?.sectionLetter);
-                        const cSub = c.subSection || extractSubSectionId(c, section?.sectionLetter);
-                        if (evSub && cSub && evSub !== cSub) return false;
-                        if (subSection && subSection !== 'all' && evSub && evSub !== subSection) return false;
+                        if (ev.type !== 'exam') {
+                          const evSub = extractSubSectionId(ev, section?.sectionLetter);
+                          const cSub = c.subSection || extractSubSectionId(c, section?.sectionLetter);
+                          if (evSub && cSub && evSub !== cSub) return false;
+                          if (subSection && subSection !== 'all' && evSub && evSub !== subSection) return false;
+                        }
                         return true;
                       });
 
@@ -2982,6 +2986,7 @@ export function TimetableGrid({
 
             const syntheticClasses: RoutineClass[] = standaloneOverrides
               .filter((ev) => {
+                if (ev.type === 'exam') return true;
                 if (!subSection || subSection === 'all') return true;
                 const evSub = extractSubSectionId(ev, section?.sectionLetter);
                 if (evSub && evSub !== subSection) return false;
@@ -2989,7 +2994,7 @@ export function TimetableGrid({
               })
               .map((ev) => {
                 const isLab = ev.courseCode.toLowerCase().includes('lab') || ev.title.toLowerCase().includes('lab');
-                const extractedSub = extractSubSectionId(ev, section?.sectionLetter);
+                const extractedSub = ev.type === 'exam' ? null : extractSubSectionId(ev, section?.sectionLetter);
                 const evClean = ev.courseCode.split('(')[0].trim().toUpperCase();
                 const matchedClass = classes.find((c) => c.courseCode.split('(')[0].trim().toUpperCase() === evClean);
                 const resolvedTeacher = matchedClass?.teacherCode || 'TBA';
@@ -3162,10 +3167,12 @@ export function TimetableGrid({
                           const evClean = (ev.courseCode || '').split('(')[0].trim().toUpperCase();
                           if (cClean !== evClean) return false;
                           if (ev.startTime && classItem.startTime && ev.startTime !== classItem.startTime) return false;
-                          const evSub = extractSubSectionId(ev, section?.sectionLetter);
-                          const cSub = classItem.subSection || extractSubSectionId(classItem, section?.sectionLetter);
-                          if (evSub && cSub && evSub !== cSub) return false;
-                          if (subSection && subSection !== 'all' && evSub && evSub !== subSection) return false;
+                          if (ev.type !== 'exam') {
+                            const evSub = extractSubSectionId(ev, section?.sectionLetter);
+                            const cSub = classItem.subSection || extractSubSectionId(classItem, section?.sectionLetter);
+                            if (evSub && cSub && evSub !== cSub) return false;
+                            if (subSection && subSection !== 'all' && evSub && evSub !== subSection) return false;
+                          }
                           return true;
                         });
 

@@ -2,6 +2,7 @@ import { DayOfWeek, RoutineClass } from '@/types/schedule';
 import { ClassEventOverride } from '@/types/events';
 import officialRoutine from '@/data/official-routine.json';
 import rawSeatPlans from '@/data/midterm-seat-plans.json';
+import { normalizeParentSectionId } from '@/data/sections';
 
 export interface MidtermSeatPlan {
   date: string;
@@ -29,7 +30,7 @@ export function getSeatPlanForSection(
   sectionId: string,
   dateOrCourse: string
 ): MidtermSeatPlan | undefined {
-  const sec = sectionId.toUpperCase().replace('-', '_');
+  const sec = normalizeParentSectionId(sectionId);
   return (
     SEAT_PLAN_INDEX.get(`${sec}_${dateOrCourse}`) ||
     SEAT_PLAN_INDEX.get(`${sec}_${dateOrCourse.toUpperCase()}`)
@@ -541,7 +542,7 @@ const STUDENT_EXAM_INSTRUCTIONS = [
  */
 export function getMidtermExamsForSection(sectionId: string): ClassEventOverride[] {
   if (!sectionId) return [];
-  const normalizedSection = sectionId.toUpperCase().replace('-', '_');
+  const normalizedSection = normalizeParentSectionId(sectionId);
 
   // Handle department-wide or all queries
   if (normalizedSection === 'ALL' || normalizedSection === 'DEPARTMENT') {
