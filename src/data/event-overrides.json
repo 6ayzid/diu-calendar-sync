@@ -602,5 +602,18 @@
     "room": "TBD",
     "status": "CONFIRMED",
     "createdAt": "2026-11-25T20:41:00Z"
+  },
+  {
+    "id": "override-66_O-CSE328-20261215-quiz4",
+    "sectionId": "66_O",
+    "date": "2026-12-15",
+    "dayOfWeek": "TUESDAY",
+    "courseCode": "CSE328",
+    "type": "quiz",
+    "title": "Quiz 4",
+    "description": "Introduction to Data Science (CSE328) Quiz 4. Syllabus: Full Final. Time TBD (no time given yet).",
+    "room": "TBD",
+    "status": "CONFIRMED",
+    "createdAt": "2026-12-10T17:30:00Z"
   }
 ]
