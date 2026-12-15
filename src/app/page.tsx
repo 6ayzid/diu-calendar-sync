@@ -604,7 +604,7 @@ export default function Home() {
     let isCancelled = false;
     const isSectionChanged = lastEventSectionIdRef.current !== activeEventSectionId;
     lastEventSectionIdRef.current = activeEventSectionId;
-    const eventsCacheKey = `diu_cached_events_v2_${activeEventSectionId}`;
+    const eventsCacheKey = `diu_cached_events_v3_${activeEventSectionId}`;
 
     if (isSectionChanged) {
       let hydratedFromCache = false;
@@ -885,7 +885,7 @@ export default function Home() {
 
     if (target.type === 'section') {
       const parentSecId = normalizeParentSectionId(target.section.id);
-      const secEventsCacheKey = `diu_cached_events_v2_${parentSecId}`;
+      const secEventsCacheKey = `diu_cached_events_v3_${parentSecId}`;
       let hasCachedSecEvents = false;
       try {
         if (typeof window !== 'undefined') {

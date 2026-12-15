@@ -397,7 +397,10 @@ export function buildCalendarFeed(
           continue;
         }
         const examTargetRoom = override.room || matchingClass?.room || 'Exam Hall';
-        const examCleanRoom = examTargetRoom.split('(')[0].trim();
+        const isSeatPlanRoom = /\(\d+\)/.test(examTargetRoom);
+        const examCleanRoom = isSeatPlanRoom
+          ? examTargetRoom
+          : examTargetRoom.split('(')[0].trim();
         const isFinalExam =
           override.id.startsWith('final-') || override.title.toLowerCase().includes('final');
         const examPrefix = isFinalExam ? 'final' : 'midterm';
@@ -419,7 +422,7 @@ export function buildCalendarFeed(
             `synced from diucal.vercel.app`,
           ].filter(Boolean).join('\n'),
           location: examTargetRoom,
-          sequence: 1,
+          sequence: isFinalExam ? 2 : 1,
         });
 
         examEvent.createAlarm({

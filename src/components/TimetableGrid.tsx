@@ -1375,7 +1375,7 @@ export function TimetableGrid({
           subSection: extractedSub,
           courseCode: ev.courseCode,
           courseTitle: matchedClass?.courseTitle || ev.title || ev.courseCode,
-          teacherCode: matchedClass?.teacherCode || '',
+          teacherCode: (ev.type === 'exam' ? ev.teacher : undefined) || matchedClass?.teacherCode || '',
           room: ev.room || 'TBD',
           dayOfWeek: d.dayKey as DayOfWeek,
           startTime: ev.startTime!,
@@ -1588,9 +1588,9 @@ export function TimetableGrid({
             <span className="truncate min-w-0 text-slate-500 dark:text-slate-400">{dayLabel}</span>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <MapPin className="h-3 w-3 text-slate-400 shrink-0" />
-            <span className="font-bold text-slate-900 dark:text-slate-100">
+          <div className="flex items-start gap-1.5 min-w-0">
+            <MapPin className="h-3 w-3 mt-0.5 text-slate-400 shrink-0" />
+            <span className="font-bold text-slate-900 dark:text-slate-100 break-words min-w-0">
               {(() => {
                 if (!item.room) return 'TBA';
                 const { prefix, number } = parseRoomParts(item.room);
@@ -2551,7 +2551,7 @@ export function TimetableGrid({
                                         });
                                       }}
                                       title={`Click to view info for ${c.teacherCode}`}
-                                      className={`hidden sm:inline-block shrink-0 rounded-md px-1.5 py-0.5 font-ui font-medium text-[9px] sm:text-[9.5px] leading-none border transition-all cursor-pointer active:scale-95 ${
+                                      className={`hidden sm:inline-block shrink-0 max-w-[76px] truncate rounded-md px-1.5 py-0.5 font-ui font-medium text-[9px] sm:text-[9.5px] leading-none border transition-all cursor-pointer active:scale-95 ${
                                         isComparing
                                           ? 'bg-emerald-900/10 hover:bg-emerald-900/20 text-emerald-950 border-emerald-700/25 dark:bg-emerald-800/60 dark:hover:bg-emerald-700/70 dark:text-emerald-100 dark:border-emerald-600/70 shadow-2xs'
                                           : 'bg-white/15 hover:bg-white/25 text-white/95 hover:text-white border-white/20 hover:border-white/30'
@@ -3113,7 +3113,7 @@ export function TimetableGrid({
                 const extractedSub = ev.type === 'exam' ? null : extractSubSectionId(ev, section?.sectionLetter);
                 const evClean = ev.courseCode.split('(')[0].trim().toUpperCase();
                 const matchedClass = classes.find((c) => c.courseCode.split('(')[0].trim().toUpperCase() === evClean);
-                const resolvedTeacher = matchedClass?.teacherCode || 'TBA';
+                const resolvedTeacher = (ev.type === 'exam' ? ev.teacher : undefined) || matchedClass?.teacherCode || 'TBA';
                 const resolvedTitle = matchedClass?.courseTitle || ev.title || ev.courseCode;
 
                 return {
@@ -3409,12 +3409,12 @@ export function TimetableGrid({
                                       </span>
                                     </div>
                                     <span className="opacity-40">•</span>
-                                    <div className="flex items-center gap-1 shrink-0 opacity-90">
-                                      <MapPin className="h-3 w-3 opacity-75" />
+                                    <div className="flex items-start gap-1 min-w-0 opacity-90">
+                                      <MapPin className="h-3 w-3 mt-0.5 shrink-0 opacity-75" />
                                       {(() => {
                                         const { prefix: roomPrefix, number: roomNumber } = parseRoomParts(classItem.room);
                                         return (
-                                          <span className="font-ui font-normal">
+                                          <span className="font-ui font-normal break-words min-w-0">
                                             {roomPrefix && <span className="opacity-75">{roomPrefix} </span>}
                                             <span>{roomNumber}</span>
                                           </span>

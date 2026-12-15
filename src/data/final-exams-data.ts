@@ -1,6 +1,40 @@
 import { DayOfWeek, RoutineClass } from '@/types/schedule';
 import { ClassEventOverride } from '@/types/events';
+import rawFinalSeatPlans from '@/data/final-seat-plans.json';
 import { normalizeParentSectionId } from '@/data/sections';
+
+export interface FinalSeatPlan {
+  date: string;
+  slot: 'A' | 'B' | 'C';
+  courseCode: string;
+  courseTitle: string;
+  teacher?: string;
+  section: string;
+  rooms: [string, string][];
+  roomString: string;
+  total: number;
+}
+
+export const FINAL_SEAT_PLANS: FinalSeatPlan[] = rawFinalSeatPlans as FinalSeatPlan[];
+
+// Fast indexed lookup by SECTION_DATE and SECTION_COURSE
+const FINAL_SEAT_PLAN_INDEX = new Map<string, FinalSeatPlan>();
+for (const plan of FINAL_SEAT_PLANS) {
+  const sec = plan.section.toUpperCase().replace(/-/g, '_');
+  FINAL_SEAT_PLAN_INDEX.set(`${sec}_${plan.date}`, plan);
+  FINAL_SEAT_PLAN_INDEX.set(`${sec}_${plan.courseCode.toUpperCase()}`, plan);
+}
+
+export function getFinalSeatPlanForSection(
+  sectionId: string,
+  dateOrCourse: string
+): FinalSeatPlan | undefined {
+  const sec = normalizeParentSectionId(sectionId);
+  return (
+    FINAL_SEAT_PLAN_INDEX.get(`${sec}_${dateOrCourse}`) ||
+    FINAL_SEAT_PLAN_INDEX.get(`${sec}_${dateOrCourse.toUpperCase()}`)
+  );
+}
 
 /**
  * Final Examination Schedule — Fall 2026
@@ -503,8 +537,8 @@ export const STUDENT_EXAM_INSTRUCTIONS = [
 ].join('\n');
 
 /**
- * Builds final exam overrides for a specific section given its enrolled classes.
- * Lightweight helper with zero large-JSON dependencies so it can run on both server and client.
+ * Builds final exam overrides for a specific section given its enrolled classes,
+ * enriched with official per-section Fall 2026 Final seat plan allocations.
  */
 export function buildFinalExamsForSection(
   sectionId: string,
@@ -531,6 +565,8 @@ export function buildFinalExamsForSection(
   );
 
   return batchSlots.map((slot) => {
+    const dateSeatPlan = getFinalSeatPlanForSection(normalizedSection, slot.date);
+
     let resolvedCode = '';
     let resolvedTitle = '';
 
@@ -542,13 +578,28 @@ export function buildFinalExamsForSection(
       if (matched) {
         resolvedCode = matched.code;
         resolvedTitle = matched.title;
+      } else if (dateSeatPlan) {
+        const seatMatched = slot.courses.find(
+          (c) => c.code.toUpperCase() === dateSeatPlan.courseCode.toUpperCase()
+        );
+        if (seatMatched) {
+          resolvedCode = seatMatched.code;
+          resolvedTitle = seatMatched.title;
+        } else {
+          resolvedCode = dateSeatPlan.courseCode;
+          resolvedTitle = dateSeatPlan.courseTitle;
+        }
       } else {
         resolvedCode = slot.courses.map((c) => c.code).join('/');
         resolvedTitle = slot.courses.map((c) => c.title).join(' / ');
       }
     }
 
-    const room = 'Exam Hall (See Sitting Plan)';
+    const seatPlan =
+      dateSeatPlan ||
+      getFinalSeatPlanForSection(normalizedSection, resolvedCode);
+
+    const room = seatPlan ? seatPlan.roomString : 'Exam Hall (See Sitting Plan)';
 
     const electiveDetail =
       slot.courses.length > 1
@@ -561,6 +612,8 @@ export function buildFinalExamsForSection(
       `Batch: Batch ${slot.batch} (Section ${normalizedSection})`,
       `Time: ${slot.startTime} – ${slot.endTime} (${slot.dayOfWeek})`,
       `Room / Seating Plan: ${room}`,
+      seatPlan?.teacher ? `Invigilator / Course Teacher: ${seatPlan.teacher}` : '',
+      seatPlan?.total ? `Total Allocated Seats: ${seatPlan.total}` : '',
       electiveDetail,
       '',
       STUDENT_EXAM_INSTRUCTIONS,
@@ -578,8 +631,10 @@ export function buildFinalExamsForSection(
       title: `${resolvedCode === 'CSE326' ? 'SPIC' : resolvedTitle} (Final Exam)`,
       description: descriptionParts.join('\n'),
       room,
+      teacher: seatPlan?.teacher,
       status: 'CONFIRMED',
       createdAt: '2026-12-07T00:00:00Z',
+      updatedAt: '2026-12-15T00:00:00Z',
     };
   });
 }

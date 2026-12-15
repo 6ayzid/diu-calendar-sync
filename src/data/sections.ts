@@ -6,11 +6,11 @@ export const BATCH_DEFINITIONS = [
   { batchNumber: 71, name: 'Batch 71 (2nd Year, 1st Sem)', letters: ['A','B','C','D','E','F','G','H','I','J','K','L'] },
   { batchNumber: 70, name: 'Batch 70 (2nd Year, 2nd Sem)', letters: ['A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R'] },
   { batchNumber: 69, name: 'Batch 69 (3rd Year, 1st Sem)', letters: ['A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P'] },
-  { batchNumber: 68, name: 'Batch 68 (3rd Year, 2nd Sem)', letters: ['A','B','C','D','E','F','G','H','I','J','K','L','M','N','O'] },
+  { batchNumber: 68, name: 'Batch 68 (3rd Year, 2nd Sem)', letters: ['A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P'] },
   { batchNumber: 67, name: 'Batch 67 (4th Year, 1st Sem)', letters: ['A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P'] },
   { batchNumber: 66, name: 'Batch 66 (4th Year, 2nd Sem)', letters: ['A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P'] },
   { batchNumber: 65, name: 'Batch 65 (Senior Batch)', letters: ['A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P'] },
-  { batchNumber: 64, name: 'Batch 64 (Graduating Batch)', letters: ['A','B','C','D','E','F','G','H','I','J','K','L','M','N','O'] },
+  { batchNumber: 64, name: 'Batch 64 (Graduating Batch)', letters: ['A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P'] },
   { batchNumber: 63, name: 'Batch 63 (Final Term / Thesis)', letters: ['A','B','C','D','E','F','G','H'] },
 ];
 

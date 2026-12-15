@@ -1,4 +1,4 @@
-const CACHE_NAME = 'diu-routine-shell-v5.2';
+const CACHE_NAME = 'diu-routine-shell-v5.3';
 const PRECACHE_URLS = [
   '/',
   '/docs',

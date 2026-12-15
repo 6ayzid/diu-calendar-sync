@@ -77,6 +77,7 @@ export const COURSE_CATALOG: Record<string, CourseInfo> = {
   CSE471: { code: 'CSE471', name: 'Introduction to Embedded Systems', department: 'CSE' },
   CSE472: { code: 'CSE472', name: 'Internet of Things [IoT]', department: 'CSE' },
   CSE473: { code: 'CSE473', name: 'Robotics', department: 'CSE' },
+  CSE474: { code: 'CSE474', name: 'VLSI Design', department: 'CSE' },
   CSE491: { code: 'CSE491', name: 'Final Year Capstone Project / Thesis', department: 'CSE' },
 };
 

@@ -25,6 +25,7 @@ export interface ClassEventOverride {
   title: string;           // e.g. "Quiz 1"
   description?: string;    // e.g. "Social & Ethics (CSE326) Class Quiz. Room KT-223."
   room?: string;           // e.g. "KT-223"
+  teacher?: string;        // e.g. "SFMA" or "Dr. Md. Abu Taher"
   status?: 'CONFIRMED' | 'CANCELLED';
   createdAt?: string;
   updatedAt?: string;
